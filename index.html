@@ -65,6 +65,11 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <div class="row"><label for="pitch">Tilt <output id="o-pitch"></output></label><input id="pitch" type="range" min="0" max="85" step="1"></div>
   <div class="row"><label for="fov">Field of view <output id="o-fov"></output></label><input id="fov" type="range" min="15" max="75" step="1"></div>
   <div class="row"><label for="pos">Posizione della freccia <output id="o-pos"></output></label><input id="pos" type="range" min="50" max="85" step="1"></div>
+  <div class="row"><label for="rw">Larghezza percorso <output id="o-rw"></output></label><input id="rw" type="range" min="1" max="10" step="0.5"></div>
+  <div class="seg"><button id="ron" aria-pressed="true">Linea del percorso</button></div>
+  <div class="row"><label for="ex">Altezza del rilievo <output id="o-ex"></output></label><input id="ex" type="range" min="0.5" max="4" step="0.1"></div>
+  <div class="seg"><button id="ter" aria-pressed="true">Rilievo 3D</button></div>
+  <p>In MapKit il rilievo si può solo accendere o spegnere: l'altezza resta quella reale (1×).</p>
   <div class="row"><label for="kmh">Velocità <output id="o-kmh"></output></label><input id="kmh" type="range" min="0" max="130" step="5"></div>
   <div class="seg row"><button id="play">Pausa</button><button id="restart">Ricomincia</button><button id="night" aria-pressed="false">Notte</button></div>
 
@@ -99,7 +104,9 @@ const PRESETS=[
 const LIM={d:[60,1500],p:[0,85],f:[15,75],y:[50,85]};
 const clean=o=>{const r={m:o.m==='free'?'free':'mk'};for(const k in LIM){const v=Number(o[k]);r[k]=o[k]!=null&&o[k]!==''&&isFinite(v)?Math.min(LIM[k][1],Math.max(LIM[k][0],Math.round(v))):DEF[k]}if(r.m==='mk')r.f=MK_FOV;return r};
 let S=clean(Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
-let freeFov=S.m==='free'?S.f:60, kmh=50, playing=true, night=false, fmt='fill';
+let freeFov=S.m==='free'?S.f:60, kmh=50, playing=true, night=false, fmt='fill', rw=4, ron=true, ex=1, ter=true;
+try{const v=JSON.parse(localStorage.getItem('applemaps-terrain')||'{}');if(v.x>=.5&&v.x<=4)ex=+v.x;if(v.on===false)ter=false}catch(e){}
+try{const v=JSON.parse(localStorage.getItem('applemaps-route')||'{}');if(v.w>=1&&v.w<=10)rw=+v.w;if(v.on===false)ron=false}catch(e){}
 let mine=[];
 try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(a))mine=a.map(t=>({...clean(t),n:String(t.n||'Prova')}))}catch(e){}
 
@@ -112,6 +119,23 @@ const TOT=CUM[CUM.length-1];
 function at(d){d=Math.min(TOT,Math.max(0,d));let i=1;while(i<CUM.length-1&&CUM[i]<d)i++;const t=(d-CUM[i-1])/((CUM[i]-CUM[i-1])||1);return[R[i-1][0]+(R[i][0]-R[i-1][0])*t,R[i-1][1]+(R[i][1]-R[i-1][1])*t]}
 function heading(d){const a=at(Math.min(d,TOT-25)-4),b=at(Math.min(d,TOT-25)+20);return Math.atan2((b[0]-a[0])*KX,(b[1]-a[1])*KY)*180/Math.PI}
 
+// larghezza in metri reali sulla strada, quindi indipendente dallo zoom
+const PX10=512*1024/(40075016.686*Math.cos(R[0][1]*Math.PI/180));
+const rwExpr=m=>['interpolate',['exponential',2],['zoom'],10,m*PX10,24,m*PX10*16384];
+const rwCase=()=>rw+Math.max(.6,rw*.25);
+function route(){
+  try{localStorage.setItem('applemaps-route',JSON.stringify({w:rw,on:ron}))}catch(e){}
+  if(!map||!map.getLayer('r'))return;
+  map.setPaintProperty('r','line-width',rwExpr(rw));map.setPaintProperty('r-case','line-width',rwExpr(rwCase()));
+  for(const l of ['r','r-case'])map.setLayoutProperty(l,'visibility',ron?'visible':'none');
+}
+function terrain(){
+  try{localStorage.setItem('applemaps-terrain',JSON.stringify({x:ex,on:ter}))}catch(e){}
+  if(!map||!map.getSource('dem'))return;
+  map.setTerrain(ter?{source:'dem',exaggeration:ex}:null);
+  if(map.getLayer('shade'))map.setLayoutProperty('shade','visibility',ter?'visible':'none');
+}
+const DEM=()=>({type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>'});
 function style(n){
   const c=n?{land:'#20242b',green:'#24352c',water:'#1c3850',road:'#4a525f',main:'#66707f',case:'#15181d',bld:'#39414d',txt:'#d3dae4',halo:'#15181d',sky:'#0d1522',hor:'#2a3444',route:'#3c97ff'}
            :{land:'#f3f1ec',green:'#cfe6c4',water:'#a3d2ee',road:'#ffffff',main:'#ffe3a0',case:'#cdcfd4',bld:'#dcdce0',txt:'#414852',halo:'#ffffff',sky:'#86bdf0',hor:'#e3eef8',route:'#1683ff'};
@@ -120,18 +144,20 @@ function style(n){
   const small=['match',['get','class'],['minor','service','street','residential'],true,false];
   const line=(id,f,col,wd)=>({id,type:'line',source:src,'source-layer':'transportation',filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':wd}});
   return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources:{[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
+    sources:{dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
+    ...(ter?{terrain:{source:'dem',exaggeration:ex}}:{}),
     sky:{'sky-color':c.sky,'horizon-color':c.hor,'fog-color':c.hor,'sky-horizon-blend':.6,'horizon-fog-blend':.5,'fog-ground-blend':.75},
     light:{anchor:'map',intensity:.28},
     layers:[
       {id:'bg',type:'background',paint:{'background-color':c.land}},
       {id:'cover',type:'fill',source:src,'source-layer':'landcover',filter:['match',['get','class'],['wood','grass'],true,false],paint:{'fill-color':c.green,'fill-opacity':.7}},
       {id:'park',type:'fill',source:src,'source-layer':'park',paint:{'fill-color':c.green,'fill-opacity':.7}},
+      {id:'shade',type:'hillshade',source:'shade',layout:{visibility:ter?'visible':'none'},paint:{'hillshade-exaggeration':.35}},
       {id:'water',type:'fill',source:src,'source-layer':'water',paint:{'fill-color':c.water}},
       line('s-case',small,c.case,w(1.5,170)),line('b-case',big,c.case,w(4,270)),
       line('s-road',small,c.road,w(.9,150)),line('b-road',big,c.main,w(2.8,245)),
-      {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':w(5,150)}},
-      {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.route,'line-width':w(3.5,120)}},
+      {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron?'visible':'none'},paint:{'line-color':'#fff','line-width':rwExpr(rwCase())}},
+      {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron?'visible':'none'},paint:{'line-color':c.route,'line-width':rwExpr(rw)}},
       {id:'bld',type:'fill-extrusion',source:src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
       {id:'names',type:'symbol',source:src,'source-layer':'transportation_name',minzoom:13,layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':14},paint:{'text-color':c.txt,'text-halo-color':c.halo,'text-halo-width':1.6}}
     ]};
@@ -176,7 +202,7 @@ mapView.setCamera(camera, animated: true)
 print(mapView.camera.pitch)`}
 function ui(){
   $('dist').value=S.d;$('pitch').value=S.p;$('fov').value=S.f;$('pos').value=S.y;$('kmh').value=kmh;
-  $('fov').disabled=S.m==='mk';
+  $('fov').disabled=S.m==='mk';$('rw').value=rw;$('ex').value=ex;$('ex').disabled=!ter;$('ter').setAttribute('aria-pressed',ter);$('o-ex').value=ter?ex.toLocaleString('it')+'×'+(ex===1?' (reale)':''):'spento';$('rw').disabled=!ron;$('ron').setAttribute('aria-pressed',ron);$('o-rw').value=ron?rw.toLocaleString('it')+' m':'nascosto';
   $('o-dist').value=S.d+' m';$('o-pitch').value=S.p+'°';$('o-fov').value=S.f+'°'+(S.m==='mk'?' (fisso)':'');
   $('o-pos').value=S.y===50?'centro':S.y+'% dall’alto';$('o-kmh').value=kmh+' km/h';
   $('read').textContent=sum(S);
@@ -188,6 +214,7 @@ function ui(){
   else if(S.d>=1000&&S.p>=60){st.className='warn';st.textContent='A rischio: su CarPlay è stato segnalato che a 1000 m MapKit rifiuta un tilt di 60°.'}
   else if(S.d<=800&&S.p<=60)st.textContent='Plausibile: 60° a 800 m sono stati segnalati come accettati su CarPlay.';
   else st.textContent='Da verificare su iPhone: per questa combinazione non c’è un dato pubblico.';
+  $('screen').style.background=night?'#2a3444':'#e3eef8';
   $('arrow').style.top=S.y+'%';
   $('arrow').style.transform=`perspective(260px) rotateX(${Math.min(S.p,68)}deg)`;
   $('swift').textContent=swift();
@@ -211,11 +238,15 @@ async function copy(b,t){const o=b.dataset.t||(b.dataset.t=b.textContent);try{aw
 
 for(const[id,k]of[['dist','d'],['pitch','p'],['fov','f'],['pos','y']])$(id).oninput=e=>set({[k]:+e.target.value});
 $('kmh').oninput=e=>{kmh=+e.target.value;ui()};
+$('rw').oninput=e=>{rw=+e.target.value;route();ui()};
+$('ron').onclick=()=>{ron=!ron;route();ui()};
+$('ex').oninput=e=>{ex=+e.target.value;terrain();ui()};
+$('ter').onclick=()=>{ter=!ter;terrain();ui()};
 $('mode').onclick=e=>{const v=e.target.dataset.v;if(v&&v!==S.m)set({m:v,f:v==='free'?freeFov:MK_FOV})};
 $('fmt').onclick=e=>{const v=e.target.dataset.v;if(v){fmt=v;fit();ui()}};
 $('play').onclick=()=>{playing=!playing;ui()};
 $('restart').onclick=()=>{dist=0;bear=heading(0)};
-$('night').onclick=()=>{night=!night;if(map)map.setStyle(style(night),{diff:false});ui()};
+$('night').onclick=()=>{night=!night;if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
 $('full').onclick=()=>{const f=document.body.classList.toggle('full');$('full').textContent=f?'Mostra controlli':'Schermo intero';$('full').setAttribute('aria-pressed',f);fit()};
 $('save').onclick=()=>{const n=$('name').value.trim()||'Prova '+(mine.length+1);mine.push({...S,n});$('name').value='';if(!store())fail('Prova aggiunta, ma questo browser non permette di conservarla.');ui()};
 $('link').onclick=e=>copy(e.target,location.origin+location.pathname+'#'+new URLSearchParams(S));
