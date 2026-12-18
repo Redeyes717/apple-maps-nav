@@ -167,7 +167,12 @@ function roundWorker(){
             for(let i=0;i<cnt;i++){const dx=R.v(),dy=R.v();cx+=(dx>>>1)^-(dx&1);cy+=(dy>>>1)^-(dy&1);if(op===1)ring=[[cx,cy]];else ring.push([cx,cy])}}}
         });
         if(type!==3||!rings.length||P.hide_3d)continue;
-        out.push({h:+P.render_height||6,b:+P.render_min_height||0,rings});
+        // un elemento può contenere molti edifici: ogni contorno esterno, con i suoi cortili, diventa un edificio a sé
+        const area=q=>{let s=0;for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];s+=a[0]*b[1]-b[0]*a[1]}return s};
+        const h=+P.render_height||6,base=+P.render_min_height||0;let sign=0,cur=null;
+        for(const q of rings){const l=q[q.length-1];if(q[0][0]===l[0]&&q[0][1]===l[1])q.pop();
+          const s=Math.sign(area(q));if(q.length<3||!s)continue;if(!sign)sign=s;
+          if(s===sign){cur={h,b:base,rings:[q]};out.push(cur)}else cur.rings.push(q)}
       }});
     return{ext,feats:out};
   }
@@ -221,7 +226,7 @@ function roundWorker(){
     const t=decode(await r.arrayBuffer());
     if(z<14)return t;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
-    return round(t,40075016.686*Math.cos(lat)/2**z/t.ext);
+    try{return round(t,40075016.686*Math.cos(lat)/2**z/t.ext)}catch(e){return t}
   }
   onmessage=async e=>{const{id,z,x,y}=e.data;try{
     const k=Math.max(0,z-14),n=2**k,pz=z-k,px=Math.floor(x/n),py=Math.floor(y/n),key=pz+'/'+px+'/'+py;
@@ -230,13 +235,13 @@ function roundWorker(){
   }catch(err){postMessage({id,err:String(err)})}};
 }
 const bldWait=new Map();let bldId=0,bldW=null,bldErr=0;
-// riserva: dopo 3 errori di fila torna agli edifici originali
+// riserva: dopo 3 errori sulle tessere vicine torna agli edifici originali
 function bldFail(){if(++bldErr<3||!bldW)return;bldW.terminate();bldW=null;bldWait.clear();if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}}
 try{
   bldW=new Worker(URL.createObjectURL(new Blob(['('+roundWorker+')()'],{type:'text/javascript'})));
-  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));bldFail()}else{bldErr=0;w[0]({data:e.data.d})}};
+  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));bldFail()}else{if(w[2]>13)bldErr=0;w[0]({data:e.data.d})}};
   bldW.onerror=()=>{bldErr=3;bldFail()};
-  maplibregl.addProtocol('tondi',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('tondi://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no]);bldW.postMessage({id,z,x,y})}));
+  maplibregl.addProtocol('tondi',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('tondi://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no,z]);bldW.postMessage({id,z,x,y})}));
 }catch(e){bldW=null}
 
 function style(n){
