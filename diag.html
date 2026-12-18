@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Diagnosi edifici</title></head><body><pre id="o">avvio</pre><script>
+function roundWorker(){
+  const CUT=3.2, SEG=4, OUT=8192, cache=new Map();
+  let urlP=null;
+  function reader(b){let p=0;const dv=new DataView(b.buffer,b.byteOffset,b.byteLength);
+    const v=()=>{let r=0,m=1,x;do{x=b[p++];r+=(x&127)*m;m*=128}while(x>127);return r};
+    return{get p(){return p},set p(x){p=x},v,dv,fields(end,f){while(p<end){const t=v(),w=t&7,n=Math.floor(t/8);let a=0,e=0,val=0;
+      if(w===0)val=v();else if(w===2){e=v();a=p;e+=p}else if(w===1){a=p;e=p+8}else if(w===5){a=p;e=p+4}
+      f(n,val,a,e,w);if(w!==0)p=e}}}}
+  function decode(buf){
+    const b=new Uint8Array(buf),R=reader(b),td=new TextDecoder(),out=[];let ext=4096;
+    R.fields(b.length,(n,_,a,e)=>{ if(n!==3)return;
+      let name='';const feats=[],keys=[],vals=[];let x=4096;
+      R.p=a;R.fields(e,(n,val,a,e)=>{
+        if(n===1)name=td.decode(b.subarray(a,e));
+        else if(n===2)feats.push([a,e]);
+        else if(n===3)keys.push(td.decode(b.subarray(a,e)));
+        else if(n===5)x=val;
+        else if(n===4){let q=null;R.p=a;R.fields(e,(n,val,a)=>{if(n===2)q=R.dv.getFloat32(a,true);else if(n===3)q=R.dv.getFloat64(a,true);else if(n===4||n===5)q=val;else if(n===6)q=val%2?-(val+1)/2:val/2;else if(n===7)q=!!val});vals.push(q)}
+      });
+      if(name!=='building')return; ext=x;
+      for(const[fa,fe]of feats){const P={},rings=[];let type=0;
+        R.p=fa;R.fields(fe,(n,val,a,e)=>{
+          if(n===3)type=val;
+          else if(n===2){R.p=a;while(R.p<e){const k=keys[R.v()];P[k]=vals[R.v()]}}
+          else if(n===4){R.p=a;let cx=0,cy=0,ring=null;while(R.p<e){const c=R.v(),op=c&7,cnt=c>>3;
+            if(op===7){if(ring&&ring.length>2)rings.push(ring);ring=null;continue}
+            for(let i=0;i<cnt;i++){const dx=R.v(),dy=R.v();cx+=(dx>>>1)^-(dx&1);cy+=(dy>>>1)^-(dy&1);if(op===1)ring=[[cx,cy]];else ring.push([cx,cy])}}}
+        });
+        if(type!==3||!rings.length||P.hide_3d)continue;
+        out.push({h:+P.render_height||6,b:+P.render_min_height||0,rings});
+      }});
+    return{ext,feats:out};
+  }
+  function round(t,mpu){ // mpu = metri per unità di tessera
+    const{ext,feats}=t,CELL=48,G=new Map(),near=Math.max(1.2,.6/mpu);
+    feats.forEach((f,id)=>f.rings.forEach(r=>r.forEach((a,i)=>{const b=r[(i+1)%r.length],e=[a[0],a[1],b[0],b[1],id];
+      for(let x=Math.floor((Math.min(a[0],b[0])-near)/CELL);x<=Math.floor((Math.max(a[0],b[0])+near)/CELL);x++)
+      for(let y=Math.floor((Math.min(a[1],b[1])-near)/CELL);y<=Math.floor((Math.max(a[1],b[1])+near)/CELL);y++){const k=x*100003+y;const l=G.get(k);if(l)l.push(e);else G.set(k,[e])}})));
+    // un angolo appoggiato a un altro edificio resta vivo, altrimenti si aprono fessure tra case attaccate
+    const touches=(v,id)=>{const l=G.get(Math.floor(v[0]/CELL)*100003+Math.floor(v[1]/CELL));if(!l)return false;
+      for(const e of l){if(e[4]===id)continue;const dx=e[2]-e[0],dy=e[3]-e[1],q=dx*dx+dy*dy;let u=q?((v[0]-e[0])*dx+(v[1]-e[1])*dy)/q:0;u=u<0?0:u>1?1:u;if(Math.hypot(v[0]-e[0]-u*dx,v[1]-e[1]-u*dy)<near)return true}return false};
+    return{ext,feats:feats.map((f,id)=>({h:f.h,b:f.b,rings:f.rings.map(r=>{const n=r.length,o=[];
+      for(let i=0;i<n;i++){const a=r[(i+n-1)%n],v=r[i],b=r[(i+1)%n];
+        const ax=a[0]-v[0],ay=a[1]-v[1],bx=b[0]-v[0],by=b[1]-v[1],la=Math.hypot(ax,ay),lb=Math.hypot(bx,by);
+        if(!la||!lb)continue;
+        const cos=(ax*bx+ay*by)/(la*lb);
+        if(cos<-.96||v[0]<=0||v[1]<=0||v[0]>=ext||v[1]>=ext||touches(v,id)){o.push(v);continue}
+        const c=Math.min(CUT/mpu,la*.45,lb*.45),p=[v[0]+ax/la*c,v[1]+ay/la*c],q=[v[0]+bx/lb*c,v[1]+by/lb*c];
+        for(let s=0;s<=SEG;s++){const u=s/SEG,w=1-u;o.push([w*w*p[0]+2*w*u*v[0]+u*u*q[0],w*w*p[1]+2*w*u*v[1]+u*u*q[1]])}}
+      return o})}))};
+  }
+  function encode(t,k,cx,cy){
+    const n=2**k,{ext,feats}=t,L=[],te=new TextEncoder();
+    const V=(a,v)=>{while(v>127){a.push(v%128|128);v=Math.floor(v/128)}a.push(v)},zz=v=>v<0?-2*v-1:2*v;
+    const add=(a,tag,bytes)=>{V(a,tag);V(a,bytes.length);for(let i=0;i<bytes.length;i++)a.push(bytes[i])};
+    const vals=[],vi=new Map(),val=v=>{let i=vi.get(v);if(i===undefined){i=vals.length;vi.set(v,i);vals.push(v)}return i};
+    V(L,15<<3);V(L,2);add(L,10,te.encode('building'));
+    let count=0;
+    for(const f of feats){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of f.rings[0]){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
+      if(Math.floor((x0+x1)/2/ext*n)!==cx||Math.floor((y0+y1)/2/ext*n)!==cy)continue;
+      const g=[];let px=0,py=0;
+      for(const r of f.rings){const q=[];let ar=0;
+        for(const p of r){const x=Math.round((p[0]/ext*n-cx)*OUT),y=Math.round((p[1]/ext*n-cy)*OUT),l=q[q.length-1];if(!l||l[0]!==x||l[1]!==y)q.push([x,y])}
+        while(q.length>1&&q[0][0]===q[q.length-1][0]&&q[0][1]===q[q.length-1][1])q.pop();
+        for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];ar+=a[0]*b[1]-b[0]*a[1]}
+        if(q.length<3||!ar){if(r===f.rings[0])break;continue}
+        q.forEach((p,i)=>{if(i===0)V(g,9);else if(i===1)V(g,(q.length-1)*8+2);V(g,zz(p[0]-px));V(g,zz(p[1]-py));px=p[0];py=p[1]});V(g,15)}
+      if(!g.length)continue;
+      const F=[],T=[];V(T,0);V(T,val(f.h));V(T,1);V(T,val(f.b));add(F,18,T);V(F,24);V(F,3);add(F,34,g);add(L,18,F);count++}
+    if(!count)return new ArrayBuffer(0);
+    add(L,26,te.encode('render_height'));add(L,26,te.encode('render_min_height'));
+    for(const v of vals){const b=new Uint8Array(9);b[0]=25;new DataView(b.buffer).setFloat64(1,v,true);add(L,34,b)}
+    V(L,40);V(L,OUT);
+    const O=[];V(O,26);V(O,L.length);const res=new Uint8Array(O.length+L.length);res.set(O);res.set(L,O.length);return res.buffer;
+  }
+  async function parent(z,x,y){
+    if(!urlP){urlP=fetch('https://tiles.openfreemap.org/planet').then(r=>{if(!r.ok)throw Error('tilejson '+r.status);return r.json()}).then(j=>j.tiles[0]);urlP.catch(()=>{urlP=null})}
+    const u=(await urlP).replace('{z}',z).replace('{x}',x).replace('{y}',y),r=await fetch(u);
+    if(r.status===404||r.status===204)return{ext:4096,feats:[]};
+    if(!r.ok)throw Error('tile '+r.status);
+    const t=decode(await r.arrayBuffer());
+    if(z<14)return t;
+    const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
+    return round(t,40075016.686*Math.cos(lat)/2**z/t.ext);
+  }
+  onmessage=async e=>{const{id,z,x,y}=e.data;try{
+    const k=Math.max(0,z-14),n=2**k,pz=z-k,px=Math.floor(x/n),py=Math.floor(y/n),key=pz+'/'+px+'/'+py;
+    let t=cache.get(key);if(!t){t=parent(pz,px,py);cache.set(key,t);t.catch(()=>cache.delete(key));if(cache.size>40)cache.delete(cache.keys().next().value)}
+    const d=encode(await t,k,x-px*n,y-py*n);postMessage({id,d},[d]);
+  }catch(err){postMessage({id,err:String(err)})}};
+}
+
+const o=document.getElementById('o'),log=t=>o.textContent+='\n'+t;
+(async()=>{try{
+ const j=await (await fetch('https://tiles.openfreemap.org/planet')).json();log('url '+j.tiles[0]+' max '+j.maxzoom);
+ const z=14,x=Math.floor((12.8605+180)/360*16384),la=42.404*Math.PI/180,y=Math.floor((1-Math.asinh(Math.tan(la))/Math.PI)/2*16384);
+ const u=j.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y),r=await fetch(u),b=await r.arrayBuffer();log(u+' '+r.status+' '+b.byteLength);
+ const src=roundWorker.toString().replace('onmessage=async','self.T={decode,round,encode};onmessage=async').replace(/}\s*$/,`;
+ (async()=>{try{const b=await (await fetch(${JSON.stringify(u)})).arrayBuffer();let t=performance.now();const d=decode(b);postMessage({id:-1,m:'decode '+d.feats.length+' ext '+d.ext+' ms '+(performance.now()-t)+' es '+JSON.stringify(d.feats.slice(0,2)).slice(0,500)});
+ t=performance.now();const q=round(d,.44);postMessage({id:-1,m:'round ms '+(performance.now()-t)});t=performance.now();const e=encode(q,0,0,0);postMessage({id:-1,m:'encode '+e.byteLength+' ms '+(performance.now()-t)})}catch(e){postMessage({id:-1,m:'ERR '+e+' '+(e.stack||'').slice(0,600)})}})()}`);
+ const W=new Worker(URL.createObjectURL(new Blob(['('+src+')()'],{type:'text/javascript'})));
+ W.onerror=e=>log('onerror '+e.message+' '+e.lineno);
+ W.onmessage=e=>log(e.data.m||('tile '+e.data.id+' '+(e.data.err||e.data.d.byteLength)));
+ for(let i=0;i<4;i++)W.postMessage({id:i,z:16,x:x*4+i,y:y*4+1});
+ W.postMessage({id:9,z:13,x:x>>1,y:y>>1});
+}catch(e){log('ERR '+e)}})();
+</script></body></html>
