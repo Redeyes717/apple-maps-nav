@@ -87,7 +87,7 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <div class="seg"><button id="copy">Copia codice</button></div>
 
   <h2>Quanto è fedele</h2>
-  <p>La mappa è OpenStreetMap disegnata con MapLibre, non Apple Maps: colori, edifici e dettagli saranno diversi. La prova serve per l'inquadratura.</p>
+  <p>La mappa è OpenStreetMap disegnata con MapLibre, non Apple Maps: colori e dettagli saranno diversi. Gli angoli arrotondati degli edifici sono una scelta grafica di questa pagina. La prova serve per l'inquadratura.</p>
   <p>I 30° di MapKit sono una misura di sviluppatori, qui applicata in verticale. Il tilt massimo di MapKit non è pubblicato: il valore definitivo va letto su iPhone e CarPlay.</p>
 </main>
 <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
@@ -137,6 +137,108 @@ function terrain(){
   if(map.getLayer('shade'))map.setLayoutProperty('shade','visibility',ter?'visible':'none');
 }
 const DEM=()=>({type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>'});
+// ---------- Edifici arrotondati: un worker legge le tessere, smussa gli angoli e le riscrive ----------
+function roundWorker(){
+  const CUT=3.2, SEG=4, OUT=8192, cache=new Map();
+  let urlP=null;
+  function reader(b){let p=0;const dv=new DataView(b.buffer,b.byteOffset,b.byteLength);
+    const v=()=>{let r=0,m=1,x;do{x=b[p++];r+=(x&127)*m;m*=128}while(x>127);return r};
+    return{get p(){return p},set p(x){p=x},v,dv,fields(end,f){while(p<end){const t=v(),w=t&7,n=Math.floor(t/8);let a=0,e=0,val=0;
+      if(w===0)val=v();else if(w===2){e=v();a=p;e+=p}else if(w===1){a=p;e=p+8}else if(w===5){a=p;e=p+4}
+      f(n,val,a,e,w);if(w!==0)p=e}}}}
+  function decode(buf){
+    const b=new Uint8Array(buf),R=reader(b),td=new TextDecoder(),out=[];let ext=4096;
+    R.fields(b.length,(n,_,a,e)=>{ if(n!==3)return;
+      let name='';const feats=[],keys=[],vals=[];let x=4096;
+      R.p=a;R.fields(e,(n,val,a,e)=>{
+        if(n===1)name=td.decode(b.subarray(a,e));
+        else if(n===2)feats.push([a,e]);
+        else if(n===3)keys.push(td.decode(b.subarray(a,e)));
+        else if(n===5)x=val;
+        else if(n===4){let q=null;R.p=a;R.fields(e,(n,val,a)=>{if(n===2)q=R.dv.getFloat32(a,true);else if(n===3)q=R.dv.getFloat64(a,true);else if(n===4||n===5)q=val;else if(n===6)q=val%2?-(val+1)/2:val/2;else if(n===7)q=!!val});vals.push(q)}
+      });
+      if(name!=='building')return; ext=x;
+      for(const[fa,fe]of feats){const P={},rings=[];let type=0;
+        R.p=fa;R.fields(fe,(n,val,a,e)=>{
+          if(n===3)type=val;
+          else if(n===2){R.p=a;while(R.p<e){const k=keys[R.v()];P[k]=vals[R.v()]}}
+          else if(n===4){R.p=a;let cx=0,cy=0,ring=null;while(R.p<e){const c=R.v(),op=c&7,cnt=c>>3;
+            if(op===7){if(ring&&ring.length>2)rings.push(ring);ring=null;continue}
+            for(let i=0;i<cnt;i++){const dx=R.v(),dy=R.v();cx+=(dx>>>1)^-(dx&1);cy+=(dy>>>1)^-(dy&1);if(op===1)ring=[[cx,cy]];else ring.push([cx,cy])}}}
+        });
+        if(type!==3||!rings.length||P.hide_3d)continue;
+        out.push({h:+P.render_height||6,b:+P.render_min_height||0,rings});
+      }});
+    return{ext,feats:out};
+  }
+  function round(t,mpu){ // mpu = metri per unità di tessera
+    const{ext,feats}=t,CELL=48,G=new Map(),near=Math.max(1.2,.6/mpu);
+    feats.forEach((f,id)=>f.rings.forEach(r=>r.forEach((a,i)=>{const b=r[(i+1)%r.length],e=[a[0],a[1],b[0],b[1],id];
+      for(let x=Math.floor((Math.min(a[0],b[0])-near)/CELL);x<=Math.floor((Math.max(a[0],b[0])+near)/CELL);x++)
+      for(let y=Math.floor((Math.min(a[1],b[1])-near)/CELL);y<=Math.floor((Math.max(a[1],b[1])+near)/CELL);y++){const k=x*100003+y;const l=G.get(k);if(l)l.push(e);else G.set(k,[e])}})));
+    // un angolo appoggiato a un altro edificio resta vivo, altrimenti si aprono fessure tra case attaccate
+    const touches=(v,id)=>{const l=G.get(Math.floor(v[0]/CELL)*100003+Math.floor(v[1]/CELL));if(!l)return false;
+      for(const e of l){if(e[4]===id)continue;const dx=e[2]-e[0],dy=e[3]-e[1],q=dx*dx+dy*dy;let u=q?((v[0]-e[0])*dx+(v[1]-e[1])*dy)/q:0;u=u<0?0:u>1?1:u;if(Math.hypot(v[0]-e[0]-u*dx,v[1]-e[1]-u*dy)<near)return true}return false};
+    return{ext,feats:feats.map((f,id)=>({h:f.h,b:f.b,rings:f.rings.map(r=>{const n=r.length,o=[];
+      for(let i=0;i<n;i++){const a=r[(i+n-1)%n],v=r[i],b=r[(i+1)%n];
+        const ax=a[0]-v[0],ay=a[1]-v[1],bx=b[0]-v[0],by=b[1]-v[1],la=Math.hypot(ax,ay),lb=Math.hypot(bx,by);
+        if(!la||!lb)continue;
+        const cos=(ax*bx+ay*by)/(la*lb);
+        if(cos<-.96||v[0]<=0||v[1]<=0||v[0]>=ext||v[1]>=ext||touches(v,id)){o.push(v);continue}
+        const c=Math.min(CUT/mpu,la*.45,lb*.45),p=[v[0]+ax/la*c,v[1]+ay/la*c],q=[v[0]+bx/lb*c,v[1]+by/lb*c];
+        for(let s=0;s<=SEG;s++){const u=s/SEG,w=1-u;o.push([w*w*p[0]+2*w*u*v[0]+u*u*q[0],w*w*p[1]+2*w*u*v[1]+u*u*q[1]])}}
+      return o})}))};
+  }
+  function encode(t,k,cx,cy){
+    const n=2**k,{ext,feats}=t,L=[],te=new TextEncoder();
+    const V=(a,v)=>{while(v>127){a.push(v%128|128);v=Math.floor(v/128)}a.push(v)},zz=v=>v<0?-2*v-1:2*v;
+    const add=(a,tag,bytes)=>{V(a,tag);V(a,bytes.length);for(let i=0;i<bytes.length;i++)a.push(bytes[i])};
+    const vals=[],vi=new Map(),val=v=>{let i=vi.get(v);if(i===undefined){i=vals.length;vi.set(v,i);vals.push(v)}return i};
+    V(L,15<<3);V(L,2);add(L,10,te.encode('building'));
+    let count=0;
+    for(const f of feats){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of f.rings[0]){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
+      if(Math.floor((x0+x1)/2/ext*n)!==cx||Math.floor((y0+y1)/2/ext*n)!==cy)continue;
+      const g=[];let px=0,py=0;
+      for(const r of f.rings){const q=[];let ar=0;
+        for(const p of r){const x=Math.round((p[0]/ext*n-cx)*OUT),y=Math.round((p[1]/ext*n-cy)*OUT),l=q[q.length-1];if(!l||l[0]!==x||l[1]!==y)q.push([x,y])}
+        while(q.length>1&&q[0][0]===q[q.length-1][0]&&q[0][1]===q[q.length-1][1])q.pop();
+        for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];ar+=a[0]*b[1]-b[0]*a[1]}
+        if(q.length<3||!ar){if(r===f.rings[0])break;continue}
+        q.forEach((p,i)=>{if(i===0)V(g,9);else if(i===1)V(g,(q.length-1)*8+2);V(g,zz(p[0]-px));V(g,zz(p[1]-py));px=p[0];py=p[1]});V(g,15)}
+      if(!g.length)continue;
+      const F=[],T=[];V(T,0);V(T,val(f.h));V(T,1);V(T,val(f.b));add(F,18,T);V(F,24);V(F,3);add(F,34,g);add(L,18,F);count++}
+    if(!count)return new ArrayBuffer(0);
+    add(L,26,te.encode('render_height'));add(L,26,te.encode('render_min_height'));
+    for(const v of vals){const b=new Uint8Array(9);b[0]=25;new DataView(b.buffer).setFloat64(1,v,true);add(L,34,b)}
+    V(L,40);V(L,OUT);
+    const O=[];V(O,26);V(O,L.length);const res=new Uint8Array(O.length+L.length);res.set(O);res.set(L,O.length);return res.buffer;
+  }
+  async function parent(z,x,y){
+    if(!urlP){urlP=fetch('https://tiles.openfreemap.org/planet').then(r=>{if(!r.ok)throw Error('tilejson '+r.status);return r.json()}).then(j=>j.tiles[0]);urlP.catch(()=>{urlP=null})}
+    const u=(await urlP).replace('{z}',z).replace('{x}',x).replace('{y}',y),r=await fetch(u);
+    if(r.status===404||r.status===204)return{ext:4096,feats:[]};
+    if(!r.ok)throw Error('tile '+r.status);
+    const t=decode(await r.arrayBuffer());
+    if(z<14)return t;
+    const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
+    return round(t,40075016.686*Math.cos(lat)/2**z/t.ext);
+  }
+  onmessage=async e=>{const{id,z,x,y}=e.data;try{
+    const k=Math.max(0,z-14),n=2**k,pz=z-k,px=Math.floor(x/n),py=Math.floor(y/n),key=pz+'/'+px+'/'+py;
+    let t=cache.get(key);if(!t){t=parent(pz,px,py);cache.set(key,t);t.catch(()=>cache.delete(key));if(cache.size>40)cache.delete(cache.keys().next().value)}
+    const d=encode(await t,k,x-px*n,y-py*n);postMessage({id,d},[d]);
+  }catch(err){postMessage({id,err:String(err)})}};
+}
+const bldWait=new Map();let bldId=0,bldW=null,bldErr=0;
+// riserva: dopo 3 errori di fila torna agli edifici originali
+function bldFail(){if(++bldErr<3||!bldW)return;bldW.terminate();bldW=null;bldWait.clear();if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}}
+try{
+  bldW=new Worker(URL.createObjectURL(new Blob(['('+roundWorker+')()'],{type:'text/javascript'})));
+  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));bldFail()}else{bldErr=0;w[0]({data:e.data.d})}};
+  bldW.onerror=()=>{bldErr=3;bldFail()};
+  maplibregl.addProtocol('tondi',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('tondi://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no]);bldW.postMessage({id,z,x,y})}));
+}catch(e){bldW=null}
+
 function style(n){
   const c=n?{land:'#20242b',green:'#24352c',water:'#1c3850',road:'#4a525f',main:'#66707f',case:'#15181d',bld:'#39414d',txt:'#d3dae4',halo:'#15181d',sky:'#0d1522',hor:'#2a3444',route:'#3c97ff'}
            :{land:'#f3f1ec',green:'#cfe6c4',water:'#a3d2ee',road:'#ffffff',main:'#ffe3a0',case:'#cdcfd4',bld:'#dcdce0',txt:'#414852',halo:'#ffffff',sky:'#86bdf0',hor:'#e3eef8',route:'#1683ff'};
@@ -145,7 +247,7 @@ function style(n){
   const small=['match',['get','class'],['minor','service','street','residential'],true,false];
   const line=(id,f,col,wd)=>({id,type:'line',source:src,'source-layer':'transportation',filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':wd}});
   return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources:{dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
+    sources:{...(bldW?{tondi:{type:'vector',tiles:['tondi://{z}/{x}/{y}'],minzoom:13,maxzoom:16}}:{}),dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
     ...(ter?{terrain:{source:'dem',exaggeration:exNow()}}:{}),
     sky:{'sky-color':c.sky,'horizon-color':c.hor,'fog-color':c.hor,'sky-horizon-blend':.6,'horizon-fog-blend':.5,'fog-ground-blend':.75},
     light:{anchor:'map',intensity:.28},
@@ -159,7 +261,7 @@ function style(n){
       line('s-road',small,c.road,w(.9,150)),line('b-road',big,c.main,w(2.8,245)),
       {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron?'visible':'none'},paint:{'line-color':'#fff','line-width':rwExpr(rwCase())}},
       {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron?'visible':'none'},paint:{'line-color':c.route,'line-width':rwExpr(rw)}},
-      {id:'bld',type:'fill-extrusion',source:src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
+      {id:'bld',type:'fill-extrusion',source:bldW?'tondi':src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
       {id:'names',type:'symbol',source:src,'source-layer':'transportation_name',minzoom:13,layout:{'symbol-placement':'line','symbol-spacing':700,'text-pitch-alignment':'viewport','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':14},paint:{'text-color':c.txt,'text-halo-color':c.halo,'text-halo-width':1.6}}
     ]};
 }
