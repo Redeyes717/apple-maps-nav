@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prova camera MapKit</title>
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+:root{--bg:#14171c;--panel:#1c2027;--line:#333a45;--ink:#f1f3f6;--mute:#a4adba;--acc:#4da3ff;--warn:#ffc35c;--field:#272d36}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+#stage{position:relative;flex:0 0 50dvh;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#0b0d10}
+#screen{position:relative;overflow:hidden;width:100%;height:100%}
+#map{position:absolute;inset:0}
+#arrow{position:absolute;left:50%;width:58px;height:66px;margin:-33px 0 0 -29px;pointer-events:none;z-index:2;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
+#read{position:absolute;z-index:3;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));background:rgba(20,23,28,.82);border-radius:8px;padding:5px 9px;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none}
+#full{position:absolute;z-index:3;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));background:rgba(20,23,28,.82)}
+#err{position:absolute;z-index:4;left:12px;right:12px;bottom:34px;background:#5a2424;border-radius:8px;padding:10px;font-size:14px}
+#panel{flex:1;overflow-y:auto;padding:14px 16px calc(24px + env(safe-area-inset-bottom));background:var(--panel)}
+body.full #panel{display:none}body.full #stage{flex:1}
+button,input[type=text]{font:inherit;color:inherit;border:1px solid var(--line);background:var(--field);border-radius:9px;min-height:44px;padding:8px 14px}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:8px 6px}
+[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#071a2e;font-weight:600}
+h2{font-size:16px;margin:22px 0 8px}
+.row{margin-top:16px}
+.row label{display:flex;justify-content:space-between;gap:12px}
+.row output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--acc)}
+input[type=range]:disabled{opacity:.35}
+p{margin:6px 0 0;font-size:14px;color:var(--mute)}
+#status{color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-top:10px}
+#status.warn{border-color:var(--warn);color:var(--warn)}
+.trial{display:flex;gap:6px;margin-top:6px}
+.trial .go{flex:1;text-align:left;min-width:0}
+.trial small{display:block;color:var(--mute);font-variant-numeric:tabular-nums}
+.trial .go[aria-pressed=true] small{color:#071a2e}
+.save{display:flex;gap:6px;margin-top:10px}.save input{flex:1;min-width:0}
+pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,monospace;margin:8px 0}
+[hidden]{display:none!important}
+@media(min-width:820px){body{flex-direction:row}#stage{flex:1;height:100%}#panel{flex:0 0 370px;height:100%}}
+@media(orientation:landscape) and (max-height:500px){body{flex-direction:row}#stage{flex:1;height:100%}#panel{flex:0 0 310px}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="screen">
+    <div id="map"></div>
+    <svg id="arrow" viewBox="0 0 58 66" aria-hidden="true"><path d="M29 4 54 60 29 47 4 60Z" fill="#1683ff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>
+  </div>
+  <div id="read"></div>
+  <button id="full" aria-pressed="false">Schermo intero</button>
+  <div id="err" hidden></div>
+</div>
+<main id="panel">
+  <div class="seg" id="mode">
+    <button data-v="mk">Limiti MapKit</button><button data-v="free">Camera libera</button>
+  </div>
+  <div id="status" role="status"></div>
+
+  <div class="row"><label for="dist">Distanza camera <output id="o-dist"></output></label><input id="dist" type="range" min="60" max="1500" step="10"></div>
+  <div class="row"><label for="pitch">Tilt <output id="o-pitch"></output></label><input id="pitch" type="range" min="0" max="85" step="1"></div>
+  <div class="row"><label for="fov">Field of view <output id="o-fov"></output></label><input id="fov" type="range" min="15" max="75" step="1"></div>
+  <div class="row"><label for="pos">Posizione della freccia <output id="o-pos"></output></label><input id="pos" type="range" min="50" max="85" step="1"></div>
+  <div class="row"><label for="kmh">Velocità <output id="o-kmh"></output></label><input id="kmh" type="range" min="0" max="130" step="5"></div>
+  <div class="seg row"><button id="play">Pausa</button><button id="restart">Ricomincia</button><button id="night" aria-pressed="false">Notte</button></div>
+
+  <h2>Schermo</h2>
+  <div class="seg" id="fmt"><button data-v="fill">Pieno</button><button data-v="cp">CarPlay 800×480</button><button data-v="wide">Largo 1920×720</button></div>
+
+  <h2>Prove</h2>
+  <div id="trials"></div>
+  <div class="save"><input id="name" type="text" maxlength="40" placeholder="Nome della prova" aria-label="Nome della prova"><button id="save">Salva</button></div>
+  <p>Le prove salvate restano su questo dispositivo. Per portarne una altrove, copia il link.</p>
+  <div class="seg row"><button id="link">Copia link della prova</button></div>
+
+  <h2>Codice Swift</h2>
+  <pre id="swift"></pre>
+  <div class="seg"><button id="copy">Copia codice</button></div>
+
+  <h2>Quanto è fedele</h2>
+  <p>La mappa è OpenStreetMap disegnata con MapLibre, non Apple Maps: colori, edifici e dettagli saranno diversi. La prova serve per l'inquadratura.</p>
+  <p>I 30° di MapKit sono una misura di sviluppatori, qui applicata in verticale. Il tilt massimo di MapKit non è pubblicato: il valore definitivo va letto su iPhone e CarPlay.</p>
+</main>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const MK_FOV=30, KEY='applemaps-trials';
+const DEF={m:'mk',d:200,p:65,f:30,y:72};
+const PRESETS=[
+  {n:'Vicino, città',m:'mk',d:200,p:65,f:30,y:72},
+  {n:'Molto vicino',m:'mk',d:120,p:70,f:30,y:75},
+  {n:'Strada veloce',m:'mk',d:500,p:60,f:30,y:75},
+  {n:'Grandangolo',m:'free',d:120,p:74,f:60,y:72}
+];
+const LIM={d:[60,1500],p:[0,85],f:[15,75],y:[50,85]};
+const clean=o=>{const r={m:o.m==='free'?'free':'mk'};for(const k in LIM){const v=Number(o[k]);r[k]=o[k]!=null&&o[k]!==''&&isFinite(v)?Math.min(LIM[k][1],Math.max(LIM[k][0],Math.round(v))):DEF[k]}if(r.m==='mk')r.f=MK_FOV;return r};
+let S=clean(Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
+let freeFov=S.m==='free'?S.f:60, kmh=50, playing=true, night=false, fmt='fill';
+let mine=[];
+try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(a))mine=a.map(t=>({...clean(t),n:String(t.n||'Prova')}))}catch(e){}
+
+// Percorso demo a Rieti (OSRM / OpenStreetMap), polyline precisione 5
+const POLY="g`yaGaynmACg@MwB?AAk@AI?ECq@KqBAO?QCw@EiBAa@a@[EMYqESmCQeCg@aI?AG_AGgALWNWE]QcB?EEYAIEq@CmAC]G}@Ac@j@SJGHQFOHa@BMHSFKZI^MfAIhAKLAj@Il@EXF^NRTlB|Bj@p@j@t@LPDHBL?N?RFHHBNBVK~@@`ANp@Hp@?nAIdAGbADz@GXKNGRWf@m@d@o@`@}@PwAPuAPu@Ro@Rg@Xa@PS`@Q`@Gd@?^@f@G\\KPKPQf@o@Ra@Pa@Xw@T}@Ji@b@eC\\{B@M|AiLFW^gAZcAPu@VwATmANq@Vq@HQ";
+function decode(s){let i=0,la=0,lo=0,out=[];const nx=()=>{let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);return r&1?~(r>>1):r>>1};while(i<s.length){la+=nx();lo+=nx();out.push([lo/1e5,la/1e5])}return out}
+const R=decode(POLY), KX=111320*Math.cos(R[0][1]*Math.PI/180), KY=110574, CUM=[0];
+for(let i=1;i<R.length;i++)CUM.push(CUM[i-1]+Math.hypot((R[i][0]-R[i-1][0])*KX,(R[i][1]-R[i-1][1])*KY));
+const TOT=CUM[CUM.length-1];
+function at(d){d=Math.min(TOT,Math.max(0,d));let i=1;while(i<CUM.length-1&&CUM[i]<d)i++;const t=(d-CUM[i-1])/((CUM[i]-CUM[i-1])||1);return[R[i-1][0]+(R[i][0]-R[i-1][0])*t,R[i-1][1]+(R[i][1]-R[i-1][1])*t]}
+function heading(d){const a=at(Math.min(d,TOT-25)-4),b=at(Math.min(d,TOT-25)+20);return Math.atan2((b[0]-a[0])*KX,(b[1]-a[1])*KY)*180/Math.PI}
+
+function style(n){
+  const c=n?{land:'#20242b',green:'#24352c',water:'#1c3850',road:'#4a525f',main:'#66707f',case:'#15181d',bld:'#39414d',txt:'#d3dae4',halo:'#15181d',sky:'#0d1522',hor:'#2a3444',route:'#3c97ff'}
+           :{land:'#f3f1ec',green:'#cfe6c4',water:'#a3d2ee',road:'#ffffff',main:'#ffe3a0',case:'#cdcfd4',bld:'#dcdce0',txt:'#414852',halo:'#ffffff',sky:'#86bdf0',hor:'#e3eef8',route:'#1683ff'};
+  const w=(a,b)=>['interpolate',['exponential',2],['zoom'],13,a,15,a*1.6,20,b], src='openmaptiles';
+  const big=['match',['get','class'],['motorway','trunk','primary','secondary','tertiary'],true,false];
+  const small=['match',['get','class'],['minor','service','street','residential'],true,false];
+  const line=(id,f,col,wd)=>({id,type:'line',source:src,'source-layer':'transportation',filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':wd}});
+  return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources:{[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
+    sky:{'sky-color':c.sky,'horizon-color':c.hor,'fog-color':c.hor,'sky-horizon-blend':.6,'horizon-fog-blend':.5,'fog-ground-blend':.75},
+    light:{anchor:'map',intensity:.28},
+    layers:[
+      {id:'bg',type:'background',paint:{'background-color':c.land}},
+      {id:'cover',type:'fill',source:src,'source-layer':'landcover',filter:['match',['get','class'],['wood','grass'],true,false],paint:{'fill-color':c.green,'fill-opacity':.7}},
+      {id:'park',type:'fill',source:src,'source-layer':'park',paint:{'fill-color':c.green,'fill-opacity':.7}},
+      {id:'water',type:'fill',source:src,'source-layer':'water',paint:{'fill-color':c.water}},
+      line('s-case',small,c.case,w(1.5,170)),line('b-case',big,c.case,w(4,270)),
+      line('s-road',small,c.road,w(.9,150)),line('b-road',big,c.main,w(2.8,245)),
+      {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':w(5,150)}},
+      {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.route,'line-width':w(3.5,120)}},
+      {id:'bld',type:'fill-extrusion',source:src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
+      {id:'names',type:'symbol',source:src,'source-layer':'transportation_name',minzoom:13,layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':14},paint:{'text-color':c.txt,'text-halo-color':c.halo,'text-halo-width':1.6}}
+    ]};
+}
+
+function fail(t){$('err').textContent=t;$('err').hidden=false}
+let map=null, dist=0, bear=heading(0), last=0;
+try{
+  map=new maplibregl.Map({container:'map',style:style(false),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true},fadeDuration:0});
+  map.on('error',e=>{if(!map.isStyleLoaded())fail('Alcuni dati della mappa non si caricano. Controlla la connessione e ricarica la pagina.');console.warn(e.error)});
+  map.on('idle',()=>{$('err').hidden=true});
+}catch(e){fail('La mappa 3D non si avvia su questo browser (serve WebGL).')}
+
+// metri camera-centro -> zoom MapLibre, a parità di altezza schermo e FOV
+function zoomFor(lat,h){const px=.5*h/Math.tan(S.f*Math.PI/360);return Math.log2(40075016.686*Math.cos(lat*Math.PI/180)*px/(512*S.d))}
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000||0);last=now;
+  if(playing){dist+=kmh/3.6*dt;if(dist>=TOT){dist=0;bear=heading(0)}}
+  const c=at(dist),diff=((heading(dist)-bear+540)%360)-180;bear+=diff*(1-Math.exp(-dt*3));
+  const h=$('screen').clientHeight;
+  if(map&&h){
+    if(Math.abs(map.getVerticalFieldOfView()-S.f)>.01)map.setVerticalFieldOfView(S.f);
+    map.jumpTo({center:c,zoom:zoomFor(c[1],h),pitch:S.p,bearing:bear,padding:{top:h*(2*S.y/100-1),bottom:0,left:0,right:0}});
+  }
+  requestAnimationFrame(frame);
+}
+
+const same=(a,b)=>['m','d','p','f','y'].every(k=>a[k]===b[k]);
+const sum=t=>`${t.d} m, tilt ${t.p}°, FOV ${t.f}°`+(t.m==='free'?', libera':'');
+function swift(){
+  const head=S.m==='free'&&S.f!==MK_FOV?`// Il FOV di ${S.f}° non è impostabile in MapKit:\n// qui restano solo distanza e tilt.\n`:'';
+  return head+`mapView.layoutMargins.top =\n    mapView.bounds.height * ${((2*S.y-100)/100).toFixed(2)}
+
+let camera = MKMapCamera(
+    lookingAtCenter: coordinate,
+    fromDistance: ${S.d},
+    pitch: ${S.p},
+    heading: course)
+mapView.setCamera(camera, animated: true)
+
+// Tilt concesso davvero da MapKit:
+print(mapView.camera.pitch)`}
+function ui(){
+  $('dist').value=S.d;$('pitch').value=S.p;$('fov').value=S.f;$('pos').value=S.y;$('kmh').value=kmh;
+  $('fov').disabled=S.m==='mk';
+  $('o-dist').value=S.d+' m';$('o-pitch').value=S.p+'°';$('o-fov').value=S.f+'°'+(S.m==='mk'?' (fisso)':'');
+  $('o-pos').value=S.y===50?'centro':S.y+'% dall’alto';$('o-kmh').value=kmh+' km/h';
+  $('read').textContent=sum(S);
+  for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.v===S.m);
+  for(const b of $('fmt').children)b.setAttribute('aria-pressed',b.dataset.v===fmt);
+  $('play').textContent=playing?'Pausa':'Avvia';$('night').setAttribute('aria-pressed',night);
+  const st=$('status');st.className='';
+  if(S.m==='free')st.textContent='Inquadratura senza vincoli: con un FOV diverso da 30° serve un motore diverso da MapKit.';
+  else if(S.d>=1000&&S.p>=60){st.className='warn';st.textContent='A rischio: su CarPlay è stato segnalato che a 1000 m MapKit rifiuta un tilt di 60°.'}
+  else if(S.d<=800&&S.p<=60)st.textContent='Plausibile: 60° a 800 m sono stati segnalati come accettati su CarPlay.';
+  else st.textContent='Da verificare su iPhone: per questa combinazione non c’è un dato pubblico.';
+  $('arrow').style.top=S.y+'%';
+  $('arrow').style.transform=`perspective(260px) rotateX(${Math.min(S.p,68)}deg)`;
+  $('swift').textContent=swift();
+  const box=$('trials');box.textContent='';
+  [...PRESETS,...mine].forEach((t,i)=>{
+    const r=document.createElement('div');r.className='trial';
+    const g=document.createElement('button');g.className='go';g.setAttribute('aria-pressed',same(t,S));
+    const s=document.createElement('small');s.textContent=sum(t);g.append(t.n,s);
+    g.onclick=()=>set(t);r.append(g);
+    if(i>=PRESETS.length){const x=document.createElement('button');x.textContent='Elimina';x.setAttribute('aria-label','Elimina '+t.n);x.onclick=()=>{mine.splice(i-PRESETS.length,1);store();ui()};r.append(x)}
+    box.append(r)});
+}
+function set(o){S=clean({...S,...o});if(S.m==='free')freeFov=S.f;ui()}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(mine));return true}catch(e){return false}}
+function fit(){
+  const st=$('stage'),W=st.clientWidth,H=st.clientHeight,r={cp:800/480,wide:1920/720}[fmt],s=$('screen').style;
+  if(!r){s.width='100%';s.height='100%'}else{const w=Math.min(W,H*r);s.width=w+'px';s.height=w/r+'px'}
+  if(map)map.resize();
+}
+async function copy(b,t){const o=b.dataset.t||(b.dataset.t=b.textContent);try{await navigator.clipboard.writeText(t);b.textContent='Copiato'}catch(e){b.textContent='Copia non riuscita'}setTimeout(()=>b.textContent=o,1600)}
+
+for(const[id,k]of[['dist','d'],['pitch','p'],['fov','f'],['pos','y']])$(id).oninput=e=>set({[k]:+e.target.value});
+$('kmh').oninput=e=>{kmh=+e.target.value;ui()};
+$('mode').onclick=e=>{const v=e.target.dataset.v;if(v&&v!==S.m)set({m:v,f:v==='free'?freeFov:MK_FOV})};
+$('fmt').onclick=e=>{const v=e.target.dataset.v;if(v){fmt=v;fit();ui()}};
+$('play').onclick=()=>{playing=!playing;ui()};
+$('restart').onclick=()=>{dist=0;bear=heading(0)};
+$('night').onclick=()=>{night=!night;if(map)map.setStyle(style(night),{diff:false});ui()};
+$('full').onclick=()=>{const f=document.body.classList.toggle('full');$('full').textContent=f?'Mostra controlli':'Schermo intero';$('full').setAttribute('aria-pressed',f);fit()};
+$('save').onclick=()=>{const n=$('name').value.trim()||'Prova '+(mine.length+1);mine.push({...S,n});$('name').value='';if(!store())fail('Prova aggiunta, ma questo browser non permette di conservarla.');ui()};
+$('link').onclick=e=>copy(e.target,location.origin+location.pathname+'#'+new URLSearchParams(S));
+$('copy').onclick=e=>copy(e.target,swift());
+addEventListener('hashchange',()=>set(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))));
+new ResizeObserver(fit).observe($('stage'));
+ui();fit();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
