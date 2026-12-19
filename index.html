@@ -128,19 +128,20 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
 <script>
 const $=id=>document.getElementById(id);
 const MK_FOV=30, KEY='applemaps-trials';
-const DEF={m:'mk',d:200,p:65,f:30,y:72};
+const DEF={m:'free',d:110,p:54,f:72,y:72}; // inquadratura all'apertura
 const PRESETS=[
+  {n:'Predefinita',...DEF},
   {n:'Vicino, città',m:'mk',d:200,p:65,f:30,y:72},
   {n:'Molto vicino',m:'mk',d:120,p:70,f:30,y:75},
   {n:'Strada veloce',m:'mk',d:500,p:60,f:30,y:75},
   {n:'Grandangolo',m:'free',d:120,p:74,f:60,y:72}
 ];
 const LIM={d:[60,1500],p:[0,85],f:[15,75],y:[50,85]};
-const clean=o=>{const r={m:o.m==='free'?'free':'mk'};for(const k in LIM){const v=Number(o[k]);r[k]=o[k]!=null&&o[k]!==''&&isFinite(v)?Math.min(LIM[k][1],Math.max(LIM[k][0],Math.round(v))):DEF[k]}if(r.m==='mk')r.f=MK_FOV;return r};
+const clean=o=>{const r={m:o.m==='free'||o.m==='mk'?o.m:DEF.m};for(const k in LIM){const v=Number(o[k]);r[k]=o[k]!=null&&o[k]!==''&&isFinite(v)?Math.min(LIM[k][1],Math.max(LIM[k][0],Math.round(v))):DEF[k]}if(r.m==='mk')r.f=MK_FOV;return r};
 let S=clean(Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
-let freeFov=S.m==='free'?S.f:60, kmh=50, mult=1, arrived=false, busy=false, playing=true, night=false, fmt='fill', rw=4, ron=true, ex=1, ter=true;
-try{const v=JSON.parse(localStorage.getItem('applemaps-terrain')||'{}');if(v.x>=.5&&v.x<=4)ex=+v.x;if(v.on===false)ter=false}catch(e){}
-try{const v=JSON.parse(localStorage.getItem('applemaps-route')||'{}');if(v.w>=1&&v.w<=10)rw=+v.w;if(v.on===false)ron=false}catch(e){}
+let freeFov=S.m==='free'?S.f:DEF.f, kmh=50, mult=1, arrived=false, busy=false, playing=true, night=false, fmt='fill', rw=2, ron=true, ex=1, ter=true;
+try{const v=JSON.parse(localStorage.getItem('applemaps-terrain2')||'{}');if(v.x>=.5&&v.x<=4)ex=+v.x;if(v.on===false)ter=false}catch(e){}
+try{const v=JSON.parse(localStorage.getItem('applemaps-route2')||'{}');if(v.w>=1&&v.w<=10)rw=+v.w;if(v.on===false)ron=false}catch(e){}
 let mine=[];
 try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(a))mine=a.map(t=>({...clean(t),n:String(t.n||'Prova')}))}catch(e){}
 
@@ -159,14 +160,14 @@ const PX10=512*1024/(40075016.686*Math.cos(R[0][1]*Math.PI/180));
 const rwExpr=m=>['interpolate',['exponential',2],['zoom'],10,m*PX10,24,m*PX10*16384];
 const rwCase=()=>rw+Math.max(.6,rw*.25);
 function route(){
-  try{localStorage.setItem('applemaps-route',JSON.stringify({w:rw,on:ron}))}catch(e){}
+  try{localStorage.setItem('applemaps-route2',JSON.stringify({w:rw,on:ron}))}catch(e){}
   if(!map||!map.getLayer('r'))return;
   map.setPaintProperty('r','line-width',rwExpr(rw));map.setPaintProperty('r-case','line-width',rwExpr(rwCase()));
   for(const l of ['r','r-case'])map.setLayoutProperty(l,'visibility',ron?'visible':'none');
 }
 const exNow=()=>S.m==='mk'?1:ex; // MapKit: rilievo solo reale
 function terrain(){
-  try{localStorage.setItem('applemaps-terrain',JSON.stringify({x:ex,on:ter}))}catch(e){}
+  try{localStorage.setItem('applemaps-terrain2',JSON.stringify({x:ex,on:ter}))}catch(e){}
   if(!map||!map.getSource('dem'))return;
   map.setTerrain(ter?{source:'dem',exaggeration:exNow()}:null);
   if(map.getLayer('shade'))map.setLayoutProperty('shade','visibility',ter?'visible':'none');
