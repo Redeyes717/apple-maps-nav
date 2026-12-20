@@ -35,6 +35,11 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 #turn{display:flex;align-items:center;gap:10px;padding:8px 12px;align-self:flex-start;max-width:100%}
 #turn svg{flex:none}#turn b{display:block;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}#turn span{display:block;font-size:14px;color:var(--hm)}
 #speed{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:88px;height:88px;border-radius:50%;border:4px solid var(--ha);display:grid;place-content:center;text-align:center;line-height:1}
+#speed.over{border-color:#e0202e;background:#e0202e;color:#fff}#speed.over span{color:#fff}#speed.long b{font-size:26px}
+#lim{right:calc(24px + env(safe-area-inset-right));top:calc(92px + env(safe-area-inset-top));width:60px;height:60px;border-radius:50%;background:#fff;border:8px solid #d0121f;color:#111;display:grid;place-content:center;text-align:center;font-weight:700;font-size:23px;line-height:1;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}
+#lim small{display:none;font-size:9px;font-weight:600}#lim.est{border-color:#8a929e;border-style:dashed}#lim.est small{display:block}
+#speed.haslim~#perf{top:calc(160px + env(safe-area-inset-top))}
+#warn{display:flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;align-self:flex-start;max-width:100%}#warn b{display:block;font-size:18px;line-height:1.15;font-variant-numeric:tabular-nums}#warn span{display:block;font-size:14px;color:var(--hm)}
 #speed b{font-size:32px;font-variant-numeric:tabular-nums}#speed span{font-size:12px;color:var(--hm);margin-top:3px}
 #perf{right:calc(10px + env(safe-area-inset-right));top:calc(108px + env(safe-area-inset-top));padding:7px 10px;font-size:12px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
 #perf b{font-size:15px}#perf table{width:100%;border-collapse:collapse;margin-top:3px}#perf td,#perf th{padding:0 0 0 12px;text-align:right;font-weight:400}#perf th{color:var(--hm)}#perf td:first-child,#perf th:first-child{padding-left:0;text-align:left}
@@ -45,7 +50,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 #full{margin-left:auto}
 #read{left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));padding:3px 8px;border-radius:8px;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none}
 #msg{left:50%;transform:translateX(-50%);bottom:96px;padding:8px 14px;font-size:15px;white-space:nowrap;pointer-events:none}
-@container (max-height:330px){#perf{top:84px}#perf table,#perf p{display:none}#turn span{display:none}#turn{padding:4px 10px}#speed{width:68px;height:68px}#speed b{font-size:24px}#top{width:min(400px,100% - 96px)}}
+@container (max-height:330px){#perf{top:84px}#lim{top:72px;right:22px;width:44px;height:44px;border-width:6px;font-size:17px}#lim.est small{display:none}#speed.haslim~#perf{top:126px}#warn{padding:4px 10px}#warn span{font-size:12px}#speed.long b{font-size:20px}#perf table,#perf p{display:none}#turn span{display:none}#turn{padding:4px 10px}#speed{width:68px;height:68px}#speed b{font-size:24px}#top{width:min(400px,100% - 96px)}}
 @container (max-height:430px){#perf p{display:none}#perf{font-size:11px;line-height:1.25;padding:5px 8px}}
 @container (max-width:420px){#sim button{padding:8px 9px;font-size:14px}#full .t,#gpsb .t{display:none}}
 #err{position:absolute;z-index:4;left:12px;right:12px;bottom:34px;background:#5a2424;border-radius:8px;padding:10px;font-size:14px}
@@ -88,8 +93,10 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
         <input id="sq" type="text" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Dove vuoi andare?" aria-label="Destinazione"><button id="sx" aria-label="Chiudi la ricerca" hidden>✕</button></div>
       <ul id="sres" class="card" hidden></ul>
       <div id="turn" class="card"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><g id="tic" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></g></svg><div><b id="tdist"></b><span id="tname"></span></div><button id="end" aria-label="Termina il percorso">✕</button></div>
+      <div id="warn" class="card" role="status" hidden><i id="wi" aria-hidden="true"></i><div><b id="wt"></b><span id="wn"></span></div></div>
     </div>
     <div id="speed" class="hud card" aria-label="Velocità"><b id="now">0</b><span>km/h</span></div>
+    <div id="lim" class="hud" hidden><span></span><small>stima</small></div>
     <div id="perf" class="hud card" hidden></div>
     <div id="msg" class="hud card" role="status" hidden></div>
     <div id="sim" class="hud"><button id="gpsb" aria-label="Torna alla posizione GPS"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="t">GPS</span></button><button id="restart">Simula</button><button id="play">Pausa</button><button id="mult" aria-label="Velocità della simulazione">×1</button>
@@ -119,6 +126,11 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <p>In MapKit il rilievo si può solo accendere o spegnere. Per cambiarne l'altezza passa a Camera libera.</p>
   <div class="row"><label for="kmh">Velocità simulata <output id="o-kmh"></output></label><input id="kmh" type="range" min="0" max="130" step="5"></div>
   <div class="seg row"><button id="perfb" aria-pressed="false">Prestazioni grafiche</button></div>
+
+  <h2>Strada</h2>
+  <div class="seg" id="strada"><button data-k="segnali">Segnali</button><button data-k="limiti">Limiti</button><button data-k="velox">Autovelox</button><button data-k="pericoli">Pericoli</button><button data-k="traffico">Traffico</button></div>
+  <p id="rinfo" role="status"></p>
+  <p>Segnali, limiti, pericoli e autovelox fissi vengono da OpenStreetMap e possono mancare o essere superati: vale sempre il cartello sulla strada. Il traffico è una stima per tipo di strada, giorno e ora: verde sottile scorrevole, arancione rallentato, rosso code.</p>
 
   <h2>Monumenti 3D</h2>
   <div class="seg"><button id="lmb" aria-pressed="true">Monumenti 3D</button></div>
@@ -177,6 +189,7 @@ function heading(d){const a=at(Math.min(d,TOT-25)-4),b=at(Math.min(d,TOT-25)+20)
 // larghezza in metri reali sulla strada, quindi indipendente dallo zoom
 const PX10=512*1024/(40075016.686*Math.cos(R[0][1]*Math.PI/180));
 const rwExpr=m=>['interpolate',['exponential',2],['zoom'],10,m*PX10,24,m*PX10*16384];
+const trW=['match',['get','l'],0,.3,1,.8,2,1.3,1.6],trPx=k=>['interpolate',['exponential',2],['zoom'],10,['*',k,PX10],24,['*',k,PX10*16384]];
 const rwCase=()=>rw+Math.max(.6,rw*.25);
 function route(){
   try{localStorage.setItem('applemaps-route2',JSON.stringify({w:rw,on:ron}))}catch(e){}
@@ -375,7 +388,7 @@ function style(n){
   const small=['match',['get','class'],['minor','service','street','residential'],true,false];
   const line=(id,f,col,wd)=>({id,type:'line',source:src,'source-layer':'transportation',filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':wd}});
   return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources:{man:{type:'geojson',data:manSrc},...(bldW?{tondi:{type:'vector',tiles:['tondi://{z}/{x}/{y}'],minzoom:13,maxzoom:16}}:{}),...(bldW&&canShadow?{ombre:{type:'raster',tiles:['ombre://{z}/{x}/{y}'],tileSize:512,minzoom:14,maxzoom:17}}:{}),dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
+    sources:{man:{type:'geojson',data:manSrc},segn:{type:'geojson',data:{type:'FeatureCollection',features:[]}},traf:{type:'geojson',data:{type:'FeatureCollection',features:[]}},...(bldW?{tondi:{type:'vector',tiles:['tondi://{z}/{x}/{y}'],minzoom:13,maxzoom:16}}:{}),...(bldW&&canShadow?{ombre:{type:'raster',tiles:['ombre://{z}/{x}/{y}'],tileSize:512,minzoom:14,maxzoom:17}}:{}),dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
     ...(ter?{terrain:{source:'dem',exaggeration:exNow()}}:{}),
     sky:{'sky-color':c.sky,'horizon-color':c.hor,'fog-color':c.hor,'sky-horizon-blend':.6,'horizon-fog-blend':.5,'fog-ground-blend':.75},
     light:{anchor:'map',position:[1.15,300,40],intensity:n?.3:.2},
@@ -388,11 +401,13 @@ function style(n){
       line('s-case',small,c.case,w(1.5,170)),line('b-case',big,c.case,w(4,270)),
       line('s-road',small,c.road,w(.9,150)),line('b-road',big,c.main,w(2.8,245)),
       ...(bldW&&canShadow?[{id:'ombre',type:'raster',source:'ombre',paint:{'raster-opacity':n?.55:.32,'raster-brightness-min':n?0:.16,'raster-fade-duration':150}}]:[]),
+      ...['traf','traf2'].map((id,i)=>({id,type:'line',source:'traf',layout:{'line-cap':'butt','line-join':'round','line-sort-key':['get','l']},paint:{'line-color':['match',['get','l'],0,'#27b463',1,'#ff9d1f',2,'#f0362c',n?'#c81d4a':'#a3122a'],'line-width':trPx(trW),'line-offset':rwExpr(i?-4.3:4.3)}})),
       {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron&&hasRoute?'visible':'none'},paint:{'line-color':'#fff','line-width':rwExpr(rwCase())}},
       {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron&&hasRoute?'visible':'none'},paint:{'line-color':c.route,'line-width':rwExpr(rw)}},
       {id:'man-sh',type:'line',source:'man',filter:['in',['get','i'],['literal',[]]],layout:{'line-cap':'butt','line-join':'round'},paint:{'line-color':'#000','line-opacity':n?.45:.28,'line-width':rwExpr(5),'line-blur':rwExpr(2)}},
       {id:'bld',type:'fill-extrusion',source:bldW?'tondi':src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-vertical-gradient':false,'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
-      {id:'names',type:'symbol',source:src,'source-layer':'transportation_name',minzoom:13,layout:{'symbol-placement':'line','symbol-spacing':700,'text-pitch-alignment':'viewport','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':14},paint:{'text-color':c.txt,'text-halo-color':c.halo,'text-halo-width':1.6}}
+      {id:'names',type:'symbol',source:src,'source-layer':'transportation_name',minzoom:13,layout:{'symbol-placement':'line','symbol-spacing':700,'text-pitch-alignment':'viewport','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':14},paint:{'text-color':c.txt,'text-halo-color':c.halo,'text-halo-width':1.6}},
+      {id:'segnali',type:'symbol',source:'segn',minzoom:14,layout:{'icon-image':['get','i'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':['interpolate',['linear'],['zoom'],14,.35,16,.5,18,.8,20,1.15]}}
     ]};
 }
 
@@ -511,7 +526,7 @@ function lmFind(){ // tutte le parole devono comparire in nome, città o paese; 
 async function lmVisit(l){ // breve giro simulato nelle strade attorno al monumento
   if(busy)return;busy=true;say('Vado a '+l.n+'…');const kx=111320*Math.cos(l.p[1]*Math.PI/180),q=(x,y)=>[l.p[0]+x/kx,l.p[1]+y/KY];
   try{await loadRoute(q(-420,-330),{p:q(380,330),a:l.n})}
-  catch(e){setPath([q(-330,-260),q(-120,-95)]);setSteps([{type:'arrive',mod:'',name:l.n,at:TOT}]);hasRoute=true;applyRoute()}
+  catch(e){setPath([q(-330,-260),q(-120,-95)]);setSteps([{type:'arrive',mod:'',name:l.n,at:TOT}]);hasRoute=true;rdReset();applyRoute()}
   dest=null;busy=false;startSim();say(l.n,3500)}
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const HOR={day:'#e3eef8',night:'#2a3444'};
@@ -530,7 +545,9 @@ let map=null, dist=0, bear=0, last=0, cur=R[0], veh=null, dT=0, onWay=false, off
 try{
   map=new maplibregl.Map({container:'map',style:style(night),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank" rel="noopener">Monumenti 3D: crediti</a>'},fadeDuration:0});
   map.on('error',e=>{if(!map.isStyleLoaded())fail('Alcuni dati della mappa non si caricano. Controlla la connessione e ricarica la pagina.');console.warn(e.error)});
-  map.on('style.load',()=>{applyRoute();if(!map.getLayer('lm'))map.addLayer(lmLayer);if(!map.getLayer('man'))map.addLayer(manLayer);if(!map.getLayer('skyfill'))map.addLayer(skyFill)});
+  map.on('styleimagemissing',e=>{if(e.id.startsWith('s|')&&!map.hasImage(e.id)){const c=signCanvas(e.id,true);map.addImage(e.id,c.getContext('2d').getImageData(0,0,c.width,c.height),{pixelRatio:2})}});
+  map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.tile)trDirty=true});
+  map.on('style.load',()=>{trDirty=true;applyRoute();rdDraw();if(!map.getLayer('lm'))map.addLayer(lmLayer);if(!map.getLayer('man'))map.addLayer(manLayer);if(!map.getLayer('skyfill'))map.addLayer(skyFill)});
   map.on('idle',()=>{$('err').hidden=true});
 }catch(e){fail('La mappa 3D non si avvia su questo browser (serve WebGL).')}
 
@@ -549,8 +566,8 @@ function camNow(){
 function zoomFor(lat,h,D){const px=.5*h/Math.tan(S.f*Math.PI/360);return Math.log2(40075016.686*Math.cos(lat*Math.PI/180)*px/(512*D))}
 // ---------- prestazioni grafiche ----------
 // CPU: tempo di preparazione di ogni parte. GPU: tempo di disegno, dove il browser permette di misurarlo.
-const PCAT={bg:'Terreno',cover:'Terreno',park:'Terreno',water:'Terreno',shade:'Terreno','s-case':'Strade','b-case':'Strade','s-road':'Strade','b-road':'Strade',ombre:'Ombre','r-case':'Percorso',r:'Percorso','man-sh':'Percorso',bld:'Palazzi',names:'Nomi delle vie',man:'Frecce 3D',skyfill:'Cielo',lm:'Monumenti'};
-const PROWS=['Terreno','Strade','Ombre','Percorso','Palazzi','Monumenti','Nomi delle vie','Frecce 3D','Cielo','Altro'];
+const PCAT={bg:'Terreno',cover:'Terreno',park:'Terreno',water:'Terreno',shade:'Terreno','s-case':'Strade','b-case':'Strade','s-road':'Strade','b-road':'Strade',ombre:'Ombre','r-case':'Percorso',r:'Percorso','man-sh':'Percorso',bld:'Palazzi',names:'Nomi delle vie',man:'Frecce 3D',skyfill:'Cielo',lm:'Monumenti',traf:'Traffico',traf2:'Traffico',segnali:'Segnali'};
+const PROWS=['Terreno','Strade','Ombre','Traffico','Percorso','Palazzi','Monumenti','Segnali','Nomi delle vie','Frecce 3D','Cielo','Altro'];
 const PF={on:false,frames:0,cpu:{},gpu:{},gframes:0,stack:[],t:0,iv:[],last:0,shown:0,ext:null,q:null,pend:[],gnow:false,n:0};
 function pSwitch(){ // chiude il tratto in corso: ogni istante è attribuito a una sola voce
   const t=performance.now(),c=PF.stack[PF.stack.length-1];if(c)PF.cpu[c]=(PF.cpu[c]||0)+t-PF.t;PF.t=t;
@@ -578,6 +595,156 @@ function perfTick(now){if(!PF.on)return;
   $('perf').innerHTML=`<b>${iv.length?Math.round(1000*iv.length/sum):0} FPS</b> · picco ${Math.round(Math.max(0,...iv))} ms<table><tr><th>ms per fotogramma</th><th>CPU</th>${PF.ext?'<th>GPU</th>':''}</tr>${rows}<tr class="tot"><td>Totale</td><td>${f(C)}</td>${PF.ext?`<td>${g?f(G):'…'}</td>`:''}</tr></table>${PF.ext?'':'<p>Tempi GPU non disponibili in questo browser</p>'}${bg?`<p>In sottofondo, per riquadro: ${bg}</p>`:''}`;
   PF.iv=[];PF.frames=0;PF.cpu={};PF.gpu={};PF.gframes=0}
 
+// ---------- Dati stradali: limiti, segnali, pericoli, autovelox (OpenStreetMap via Overpass), controlli mobili, traffico stimato ----------
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const RK=['segnali','limiti','velox','pericoli','traffico'],RO={};for(const k of RK)RO[k]=true;
+try{const v=JSON.parse(localStorage.getItem('applemaps-strada')||'{}');for(const k of RK)if(v[k]===false)RO[k]=false}catch(e){}
+const CH=5000,ST=25; // metri di percorso per richiesta, passo del profilo
+const RD={gen:0,busy:false,next:0,fail:0,ok:0,ep:0,done:new Set(),prof:[],pts:new Map(),signs:[],ways:[],c:null,flt:'',trT:0,mob:null};
+const rdReset=()=>{RD.gen++;RD.done=new Set();RD.prof=[];RD.pts=new Map();RD.signs=[];RD.ways=[];RD.c=null;RD.next=0;RD.flt='';RD.level=-1;rdDraw()};
+const norm=r=>String(r||'').toUpperCase().replace(/[\s./-]/g,'');
+const inIT=p=>p[0]>6.6&&p[0]<18.6&&p[1]>35.4&&p[1]<47.1;
+function limOf(t,fwd,p){ // limite scritto in OpenStreetMap; altrimenti, in Italia, quello generale dove è certo il tipo di strada
+  for(const x of[t['maxspeed:'+(fwd?'forward':'backward')],t.maxspeed,t['maxspeed:type'],t['source:maxspeed'],t['zone:maxspeed']]){if(!x)continue;
+    const m=/^(\d+)\s*(mph)?$/.exec(x);if(m)return{v:+m[1],k:m[2]?m[1]*1.609:+m[1]};
+    const c=/^IT:(urban|rural|trunk|motorway|zone)?:?(\d+)?$/.exec(x);if(c){const v=+c[2]||{urban:50,rural:90,trunk:110,motorway:130}[c[1]];if(v)return{v,k:v}}}
+  if(!inIT(p)||t.maxspeed)return null;
+  const v=t.highway==='motorway'?130:t.motorroad==='yes'?110:t.highway==='residential'?50:0;return v?{v,k:v,est:true}:null}
+const HAZ={animal_crossing:'animali sulla strada',wild_animals:'animali sulla strada',curve:'curva pericolosa',curves:'curve pericolose',dangerous_junction:'incrocio pericoloso',falling_rocks:'caduta massi',rock_slide:'caduta massi',landslide:'frana',ice:'ghiaccio',slippery:'strada scivolosa',slippery_road:'strada scivolosa',flood:'allagamenti',flooding:'allagamenti',side_winds:'vento laterale',children:'bambini',school_zone:'scuola',pedestrians:'pedoni',cyclists:'ciclisti',bump:'dosso',dip:'cunetta',steep:'forte pendenza',queues_likely:'code frequenti',road_narrows:'strettoia',low_flying_aircraft:'aerei a bassa quota'};
+const hazName=h=>HAZ[String(h).split(';')[0]]||'pericolo';
+function ptOf(g){ // tipo di segnale di un punto OpenStreetMap
+  if(g.highway==='speed_camera')return{t:'cam',v:parseInt(g.maxspeed)||0};
+  if(g.hazard&&g.hazard!=='no')return{t:'haz',n:hazName(g.hazard)};
+  if(g.railway==='level_crossing')return{t:'rail'};
+  const h={stop:'stop',give_way:'give',traffic_signals:'light',crossing:'cross'}[g.highway];
+  if(h)return h==='cross'&&(g.crossing==='no'||g['crossing:signals']==='yes'||g.crossing==='traffic_signals')?null:{t:h};
+  const s=g.traffic_sign;if(!s)return null;
+  const it=/IT:II\.?(\d+)(?:\[(\d+)\])?/i.exec(s),n=it?+it[1]:0,v=parseInt(g.maxspeed)||(it&&+it[2])||0;
+  if((/maxspeed/.test(s)||n===50)&&v)return{t:'lim',v};
+  if(/city_limit/.test(s)&&g.name&&g.city_limit!=='end')return{t:'city',n:g.name};
+  if(/stop/.test(s)||n===37)return{t:'stop'};if(/give_way/.test(s)||n===36)return{t:'give'};
+  if(/hazard/.test(s)||(n>=1&&n<=35))return{t:'haz',n:'pericolo'};return null}
+async function ovp(q){ // un server alla volta; se non risponde si passa al successivo
+  for(let i=0;i<OVP.length;i++){const k=(RD.ep+i)%OVP.length,c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+    try{const r=await fetch(OVP[k],{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});if(!r.ok)throw Error(r.status);const j=await r.json();if(!j.elements||(j.remark&&/error|timed out/i.test(j.remark)))throw Error(j.remark||'vuoto');RD.ep=k;return j.elements}
+    catch(e){console.warn('Overpass',OVP[k],String(e))}finally{clearTimeout(t)}}
+  throw Error('Overpass non raggiungibile')}
+function rdQuery(L,r){const a=m=>`(around:${m},${L.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(',')})`;
+  return `[out:json][timeout:18];way${a(r||12)}[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$"];out tags geom qt;(node${a(r||15)}[highway~"^(stop|give_way|traffic_signals|crossing)$"];node${a(r||15)}[railway=level_crossing];node${a(r||30)}[traffic_sign];node${a(r||40)}[hazard];node${a(r||40)}[highway=speed_camera];);out qt;rel${a(r||30)}[enforcement=average_speed];out tags center qt;`}
+function thin(L,e){ // riduce i punti del percorso senza allontanarsi più di e metri
+  if(L.length<3)return L;const K=111320*Math.cos(L[0][1]*Math.PI/180),a=L[0],b=L[L.length-1],dx=(b[0]-a[0])*K,dy=(b[1]-a[1])*KY,q=dx*dx+dy*dy;let m=0,w=0;
+  for(let i=1;i<L.length-1;i++){const x=(L[i][0]-a[0])*K,y=(L[i][1]-a[1])*KY,u=q?Math.max(0,Math.min(1,(x*dx+y*dy)/q)):0,h=Math.hypot(x-u*dx,y-u*dy);if(h>m){m=h;w=i}}
+  return m>e?[...thin(L.slice(0,w+1),e).slice(0,-1),...thin(L.slice(w),e)]:[a,b]}
+const slice=(a,b)=>{const L=[at(a)];for(let i=0;i<R.length;i++)if(CUM[i]>a&&CUM[i]<b)L.push(R[i]);L.push(at(b));return L};
+function snap(p,lo,hi){let off=1e9,w=0,side=0;for(let i=1;i<R.length;i++){if(CUM[i]<lo||CUM[i-1]>hi)continue;const K=111320*Math.cos(p[1]*Math.PI/180),ax=(R[i-1][0]-p[0])*K,ay=(R[i-1][1]-p[1])*KY,dx=(R[i][0]-R[i-1][0])*K,dy=(R[i][1]-R[i-1][1])*KY,q=dx*dx+dy*dy,u=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,h=Math.hypot(ax+u*dx,ay+u*dy);
+    if(h<off){off=h;w=CUM[i-1]+u*(CUM[i]-CUM[i-1]);side=dx*ay-dy*ax}}return{off,at:w,right:side>0}}
+function onRoad(W,p,dir,max){ // strada sotto il punto p, percorsa nella direzione dir
+  const K=111320*Math.cos(p[1]*Math.PI/180);let best=null,bs=1e9;
+  for(const w of W){if(p[0]<w.b[0]||p[0]>w.b[2]||p[1]<w.b[1]||p[1]>w.b[3])continue;const g=w.g;
+    for(let i=1;i<g.length;i++){const ax=(g[i-1][0]-p[0])*K,ay=(g[i-1][1]-p[1])*KY,dx=(g[i][0]-g[i-1][0])*K,dy=(g[i][1]-g[i-1][1])*KY,q=dx*dx+dy*dy;if(!q)continue;const u=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)),h=Math.hypot(ax+u*dx,ay+u*dy);if(h>max)continue;
+      const a=Math.abs(((Math.atan2(dx,dy)*180/Math.PI-dir+540)%360+360)%360-180),f=a<90,t=f?a:180-a;if(t>40)continue;if(!f&&(w.t.oneway==='yes'||w.t.highway==='motorway'))continue;
+      const s=h+t*.15;if(s<bs){bs=s;best={w,f}}}}
+  return best}
+const PAD=.0004;
+function rdWays(E){return E.filter(e=>e.type==='way'&&e.geometry).map(e=>{const g=e.geometry.filter(Boolean).map(q=>[q.lon,q.lat]);let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return{id:e.id,t:e.tags||{},g,b:[b[0]-PAD,b[1]-PAD,b[2]+PAD,b[3]+PAD]}})}
+function rdRoute(E,k){ // profilo del percorso ogni 25 m e segnali che riguardano chi lo percorre
+  const W=rdWays(E),lo=k*CH,hi=Math.min(TOT,lo+CH),arms=new Map(),key=c=>c[0].toFixed(6)+','+c[1].toFixed(6);
+  for(let i=Math.ceil(lo/ST);i*ST<=hi;i++){const p=at(i*ST),o=onRoad(W,p,dirAt(i*ST),12);RD.prof[i]=o?{l:limOf(o.w.t,o.f,p),ref:o.w.t.ref||'',cls:(o.w.t.highway||'').replace('_link',''),id:o.w.id,hz:o.w.t.hazard&&o.w.t.hazard!=='no'?hazName(o.w.t.hazard):''}:{}}
+  for(const w of W)w.g.forEach((c,i)=>{const q=key(c);arms.set(q,(arms.get(q)||0)+(i&&i<w.g.length-1?2:1))});
+  const J=[];for(const[q,n]of arms)if(n>2){const s=snap(q.split(',').map(Number),lo-100,hi+100);if(s.off<3)J.push(s.at)}
+  for(const e of E){if(e.type==='way')continue;const id=e.type[0]+e.id;if(RD.pts.has(id))continue;const g=e.tags||{},p=e.type==='node'?[e.lon,e.lat]:e.center&&[e.center.lon,e.center.lat];if(!p)continue;
+    const o=e.type==='relation'?{t:'tutor'}:ptOf(g);if(!o)continue;const s=snap(p,lo-60,hi+60);
+    if(/stop|give|light|cross|rail/.test(o.t)&&!g.traffic_sign){if(s.off>4)continue}
+    else if(g.traffic_sign&&!(s.off<2||(s.right&&s.off<25)))continue; // i cartelli a sinistra sono per chi arriva di fronte
+    if(/stop|give|light/.test(o.t)){const d=g['traffic_signals:direction']||g.direction;let mine=null;
+      if(d==='forward'||d==='backward'){const q=key(p),w=W.find(w=>w.g.some(c=>key(c)===q));if(w){const r=onRoad([w],p,dirAt(s.at),5);if(r)mine=r.f===(d==='forward')}}
+      if(mine===null&&o.t!=='light'){let a=1e9,b=1e9;for(const j of J){if(j>=s.at-1)a=Math.min(a,j-s.at);else b=Math.min(b,s.at-j)}mine=a<=b} // senza indicazione: vale per chi ha l'incrocio davanti
+      if(mine===false)continue}
+    RD.pts.set(id,{...o,p,d:s.at})}
+  rdSigns()}
+function rdSigns(){
+  const S=[],last={};let v=0,hz='';
+  for(const o of[...RD.pts.values()].sort((a,b)=>a.d-b.d)){const gap={light:35,cross:10,cam:40,tutor:200}[o.t]||15;if(last[o.t]!=null&&o.d-last[o.t]<gap)continue;last[o.t]=o.d;S.push(o)}
+  for(let i=0;i<RD.prof.length;i++){const q=RD.prof[i];if(!q)continue;const l=q.l;
+    if(l&&!l.est&&l.v!==v){const n=RD.prof[i+1];if(!n||(n.l&&n.l.v===l.v)){v=l.v;if(!S.some(s=>s.t==='lim'&&s.v===v&&Math.abs(s.d-i*ST)<60))S.push({t:'lim',v,d:i*ST})}}
+    if((q.hz||'')!==hz){hz=q.hz||'';if(hz)S.push({t:'haz',n:hz,d:i*ST})}}
+  RD.signs=S.sort((a,b)=>a.d-b.d);rdDraw()}
+function rdDraw(){RD.flt='';if(!map||!map.getSource('segn'))return;
+  const ok=s=>/^(cam|tutor)$/.test(s.t)?RO.velox:/^(haz|rail)$/.test(s.t)?RO.pericoli:s.t==='lim'?RO.limiti:RO.segnali;
+  const F=RD.signs.filter(ok).map(s=>{let c=s.p;if(hasRoute){const a=at(s.d),h=dirAt(s.d)*Math.PI/180;c=[a[0]+Math.cos(h)*6/(111320*Math.cos(a[1]*Math.PI/180)),a[1]-Math.sin(h)*6/KY]}
+    return{type:'Feature',properties:{i:'s|'+s.t+'|'+(s.t==='city'?s.n:s.t==='lim'||s.t==='cam'?s.v:''),d:hasRoute?s.d:0},geometry:{type:'Point',coordinates:c}}});
+  map.getSource('segn').setData({type:'FeatureCollection',features:F});rdFilter()}
+function rdFilter(){if(!map||!map.getLayer('segnali'))return;const k=hasRoute?Math.floor(dist/80):-1;if(k===RD.flt)return;RD.flt=k;map.setFilter('segnali',k<0?null:['all',['>',['get','d'],k*80-10],['<',['get','d'],k*80+900]])}
+// traffico: non esiste una misura libera in diretta; è una stima per tipo di strada, giorno e ora
+const gs=(x,m,s)=>Math.exp(-((x-m)**2)/(2*s*s));
+function rush(t,big){const w=t.getDay(),h=t.getHours()+t.getMinutes()/60,n=h<6||h>22.5?.03:0;
+  if(w&&w<6)return Math.max(n,.14*(h>6.5&&h<21.5)+gs(h,8.1,.75)+.5*gs(h,13.2,.6)+(w===5?1.05:.95)*gs(h,w===5?18.3:17.9,w===5?1.2:1));
+  if(w===6)return Math.max(n,.1*(h>8&&h<22)+.55*gs(h,11,1.5)+.6*gs(h,18,1.6));
+  return Math.max(n,.06*(h>8&&h<22)+.3*gs(h,11.5,1.5)+(big?.65:.25)*gs(h,19,1.3))}
+const TW={motorway:.75,trunk:1,primary:1,secondary:.85,tertiary:.6};
+// Linee ai due bordi delle strade principali: verde sottilissima se scorre, più larga e accesa quanto più è lento.
+let trAt=null,trDirty=true;
+function rdTraf(){
+  const s=map&&map.getSource('traf');if(!s)return;RD.trT=performance.now();trAt=cur;trDirty=false;const F=[],t=new Date(),big=rush(t,true),small=rush(t,false),K=111320*Math.cos(cur[1]*Math.PI/180);let mx=-1,fs=[];
+  if(RO.traffico)try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation',filter:['match',['get','class'],Object.keys(TW),true,false]})}catch(e){}
+  for(const f of fs){const c=f.properties.class;for(const l of f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[]){
+    let near=1e9;for(let i=0;i<l.length;i+=Math.max(1,l.length>>3))near=Math.min(near,Math.max(Math.abs(l[i][0]-cur[0])*K,Math.abs(l[i][1]-cur[1])*KY));if(near>2500)continue;
+    const m=l[l.length>>1],x=Math.sin(m[0]*9173.1+m[1]*7919.7)*43758.5453,h=x-Math.floor(x),v=.65*TW[c]*(.55+.9*h)*(/motorway|trunk|primary/.test(c)?big:small),n=v<.35?0:v<.6?1:v<.82?2:3;
+    if(near<1000)mx=Math.max(mx,n);F.push({type:'Feature',properties:{l:n},geometry:{type:'LineString',coordinates:l}})}}
+  RD.level=mx;s.setData({type:'FeatureCollection',features:F});rdInfo()}
+function rdInfo(){const t=new Date(),a=[];
+  a.push(RD.fail&&!RD.ok?'Dati stradali non raggiungibili, riprovo tra poco.':RD.fail?'Ultimo aggiornamento non riuscito, riprovo tra poco.':RD.ok?'':'Dati stradali in caricamento…');
+  if(RO.traffico&&RD.level>=0)a.push('Traffico medio stimato qui intorno, '+t.toLocaleDateString('it',{weekday:'long'})+' ore '+t.toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'})+': '+['scorrevole','qualche rallentamento','rallentato','code probabili'][RD.level]+'.');
+  $('rinfo').textContent=a.filter(Boolean).join(' ')}
+async function rdLoad(k){RD.busy=true;const G=RD.gen;try{
+    if(k>=0){const E=await ovp(rdQuery(thin(slice(k*CH,Math.min(TOT,(k+1)*CH)),5)));if(G===RD.gen){RD.done.add(k);rdRoute(E,k)}}
+    else{const c=cur,E=await ovp(rdQuery([c],1200));if(G===RD.gen){RD.c=c;RD.ways=rdWays(E);RD.signs=E.filter(e=>e.type==='node').map(e=>{const o=ptOf(e.tags||{});return o&&{...o,p:[e.lon,e.lat],d:0}}).filter(Boolean);rdDraw()}}
+    if(G===RD.gen){RD.fail=0;RD.ok++}}
+  catch(e){if(G===RD.gen){RD.fail++;RD.next=performance.now()+Math.min(120000,15000*RD.fail)}}
+  RD.busy=false;rdInfo()}
+let rdT=0;
+function rdTick(now){if(now-rdT<500)return;rdT=now;rdFilter();if(now-RD.trT>1500&&(trDirty||now-RD.trT>300000||!trAt||far(cur,trAt)>300))rdTraf();
+  if(RD.busy||now<RD.next||!RK.some(k=>RO[k]))return;
+  if(hasRoute){const a=Math.floor(dist/CH),n=Math.ceil(TOT/CH);for(let k=a;k<Math.min(n,a+(mult>3?3:2));k++)if(!RD.done.has(k))return void rdLoad(k)}
+  else if(gps&&(!RD.c||far(cur,RD.c)>800)){RD.next=now+8000;rdLoad(-1)}}
+fetch('controlli.json').then(r=>r.json()).then(j=>{RD.mob=j}).catch(()=>{});
+function mobile(ref,p){ // controlli mobili annunciati per oggi sulla strada che si sta percorrendo
+  if(!RD.mob||!ref)return'';const d=new Date(),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),L=(RD.mob.giorni||{})[k];if(!L)return'';
+  for(const r of String(ref).split(';'))for(const[g,list]of Object.entries(L)){const b=RD.mob.zone[g];if(b&&p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]&&list.some(x=>norm(x)===norm(r)))return r.trim()}return''}
+let limK='',warnK='';
+function roadNow(){if(hasRoute&&(mode==='sim'||onWay))return RD.prof[Math.round(dist/ST)]||null;
+  if(mode!=='gps'||!gps||!RD.ways.length)return null;const o=onRoad(RD.ways,cur,bear,20);return o?{l:limOf(o.w.t,o.f,cur),ref:o.w.t.ref||''}:null}
+function rdHud(speed){
+  const q=roadNow(),l=RO.limiti&&q&&q.l,k=l?l.v+(l.est?'e':''):'',b=$('lim');
+  if(k!==limK){limK=k;b.hidden=!l;$('speed').classList.toggle('haslim',!!l);if(l){b.firstChild.textContent=l.v;b.classList.toggle('est',!!l.est);b.setAttribute('aria-label',(l.est?'Limite stimato ':'Limite ')+l.v)}}
+  $('speed').classList.toggle('over',!!l&&speed>l.k+1);
+  let w=null;
+  if(hasRoute&&(mode==='sim'||onWay)){for(const s of RD.signs){const a=s.d-dist;if(a<-5)continue;if(a>900)break;const m=/^(cam|tutor)$/.test(s.t)?RO.velox&&900:s.t==='haz'?RO.pericoli&&500:s.t==='rail'?RO.pericoli&&300:0;
+      if(m&&a<m){w=['s|'+s.t+'|'+(s.v||''),{cam:'Autovelox'+(s.v?', limite '+s.v:''),tutor:'Controllo velocità media',haz:'Attenzione: '+s.n,rail:'Passaggio a livello'}[s.t],fmtD(Math.max(0,a))];break}}}
+  if(!w&&RO.velox&&q){const m=mobile(q.ref,cur);if(m)w=['s|mob|','Controlli mobili annunciati oggi',m]}
+  const wk=w?w.join():'';if(wk!==warnK){const old=warnK.split(',')[0];warnK=wk;if(w){$('wt').textContent=w[2];$('wn').textContent=w[1];if(old!==w[0]){const c=signCanvas(w[0]);$('wi').replaceChildren(c);c.style.cssText='height:40px;width:auto;display:block'}}}
+  $('warn').hidden=!w||!$('sx').hidden}
+// cartelli disegnati al momento, a 2 pixel per punto
+function signCanvas(id,pole){
+  const[,t,v]=id.split('|'),c=document.createElement('canvas'),W=t==='city'?Math.min(300,60+v.length*17):88,H=t==='city'?52:t==='light'?100:88;c.width=W;c.height=H+(pole?70:0);const g=c.getContext('2d'),X=W/2;
+  if(pole){g.fillStyle='#8c939d';g.fillRect(X-4,H-6,8,76);g.fillStyle='#5f6670';g.fillRect(X+1,H-6,3,76)}
+  const poly=(P,f,s,w)=>{g.beginPath();P.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.lineJoin='round';if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=w;g.stroke()}};
+  const circ=(x,y,r,f,s,w)=>{g.beginPath();g.arc(x,y,r,0,7);if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=w;g.stroke()}};
+  const txt=(s,y,px,f)=>{g.fillStyle=f;g.font='700 '+px+'px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,X,y,W-14)};
+  const rr=(x,y,w,h,r,f,s,lw)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=lw;g.stroke()}};
+  const red='#d0121f',tri=()=>poly([[X,9],[80,78],[8,78]],'#fff',red,9);
+  const camera=(x,y,k,f)=>{g.fillStyle=f;rr(x-19*k,y-11*k,28*k,22*k,4*k,f);poly([[x+11*k,y-3*k],[x+21*k,y-10*k],[x+21*k,y+10*k],[x+11*k,y+3*k]],f)};
+  if(t==='lim'){circ(X,44,42,'#fff');circ(X,44,34,'#fff',red,11);txt(v,46,v.length>2?29:37,'#111')}
+  else if(t==='stop'){const P=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;P.push([X+40*Math.cos(a),44+40*Math.sin(a)])}poly(P,red,'#fff',4);txt('STOP',46,25,'#fff')}
+  else if(t==='give')poly([[8,12],[80,12],[X,78]],'#fff',red,10);
+  else if(t==='light'){rr(26,4,36,92,10,'#1d2127','#fff',3);circ(X,21,10,'#f0392f');circ(X,50,10,'#f5b82e');circ(X,79,10,'#35c463')}
+  else if(t==='cross'){rr(4,4,80,80,9,'#1557b8','#fff',4);poly([[X,14],[76,74],[12,74]],'#fff');circ(X,31,5,'#111');poly([[X-4,38],[X+5,38],[X+4,52],[X+12,70],[X+6,70],[X-1,56],[X-9,70],[X-15,70],[X-5,52]],'#111')}
+  else if(t==='rail'){tri();g.fillStyle='#111';for(const x of[26,36,46,56])g.fillRect(x,48,5,22);g.fillRect(24,53,40,4);g.fillRect(24,62,40,4)}
+  else if(t==='haz'){tri();g.fillStyle='#111';rr(X-4,31,8,25,4,'#111');circ(X,66,5,'#111')}
+  else if(t==='cam'||t==='tutor'||t==='mob'){rr(3,3,82,82,14,t==='mob'?'#1b3f8f':'#c81e2b','#fff',5);if(t==='mob'){camera(X,34,.95,'#fff');txt('OGGI',64,20,'#fff')}else if(t==='tutor'){camera(X,34,.95,'#fff');txt('MEDIA',64,19,'#fff')}else if(+v){camera(X,30,.85,'#fff');txt(v,62,30,'#fff')}else camera(X,44,1.25,'#fff')}
+  else if(t==='city'){rr(2,2,W-4,H-4,6,'#fff','#111',3);txt(v.toUpperCase(),27,25,'#111')}
+  return c}
+
 // ---------- comandi sulla mappa ----------
 let hudT=0;
 const ANG={'slight right':40,right:90,'sharp right':135,'slight left':-40,left:-90,'sharp left':-135,uturn:180};
@@ -591,7 +758,7 @@ function stepText(s){const d=DIR[s.mod]||'';
 let turnKey='';
 function hud(){
   const sim=mode==='sim';
-  $('now').textContent=sim?(playing?kmh:0):gps&&performance.now()-gps.t<6000?Math.round(gps.spd*3.6):0;
+  const sp=sim?(playing?kmh*mult:0):gps&&performance.now()-gps.t<6000?Math.round(gps.spd*3.6):0;$('now').textContent=sp;$('speed').classList.toggle('long',sp>999);rdHud(sp);
   $('turn').hidden=!hasRoute||!$('sx').hidden;
   for(const id of ['play','mult','skip'])$(id).hidden=!sim;
   $('gpsb').classList.toggle('on',!sim&&!!gps);
@@ -634,7 +801,7 @@ function applyRoute(){manKey='-';turnKey='';manLayer.dirty=true;if(!map||!map.ge
 async function loadRoute(from,it){
   const x=await fetch(`https://router.project-osrm.org/route/v1/driving/${from[0].toFixed(6)},${from[1].toFixed(6)};${it.p[0]},${it.p[1]}?overview=full&geometries=geojson&steps=true`,{signal:AbortSignal.timeout?AbortSignal.timeout(20000):undefined});
   const j=await x.json(),rt=j.routes&&j.routes[0];if(!rt||rt.geometry.coordinates.length<2||rt.distance<30)throw Error('vuoto');
-  setPath(rt.geometry.coordinates);
+  setPath(rt.geometry.coordinates);hasRoute=true;rdReset();
   let acc=0;const k=TOT/rt.distance,st=[];for(const l of rt.legs)for(const s of l.steps){st.push({type:s.maneuver.type,mod:s.maneuver.modifier||'',exit:s.maneuver.exit,name:s.name||s.ref||'',at:along(s.maneuver.location,acc*k)});acc+=s.distance}
   const z=st[st.length-1];z.at=TOT;z.name=it.a;setSteps(st);hasRoute=true;dest=it;arrived=false;offN=0;lastRe=performance.now();applyRoute();return rt}
 async function go(it){
@@ -650,8 +817,8 @@ async function go(it){
 }
 // ---------- posizione reale ----------
 function startSim(){mode='sim';jump(0);playing=true;ui();hud()}
-function startDemo(){setPath(decode(POLY));setSteps(DEMO.map(s=>({...s,at:along(s.p)})));dest=null;hasRoute=true;applyRoute();startSim()}
-function endRoute(){hasRoute=false;onWay=false;dest=null;arrived=false;playing=false;setSteps([]);applyRoute();mode='gps';if(!gps)veh=cur;mb=0;$('sq').value='';ui();hud()}
+function startDemo(){setPath(decode(POLY));hasRoute=true;rdReset();setSteps(DEMO.map(s=>({...s,at:along(s.p)})));dest=null;hasRoute=true;applyRoute();startSim()}
+function endRoute(){hasRoute=false;rdReset();onWay=false;dest=null;arrived=false;playing=false;setSteps([]);applyRoute();mode='gps';if(!gps)veh=cur;mb=0;$('sq').value='';ui();hud()}
 function matchGps(){ // aggancia la posizione al percorso se è abbastanza vicina
   onWay=false;if(!hasRoute||!gps)return;
   const scan=(lo,hi)=>{let off=1e9,w=0;for(let i=1;i<R.length;i++){if(CUM[i]<lo||CUM[i-1]>hi)continue;const kx=111320*Math.cos(gps.p[1]*Math.PI/180),ax=(R[i-1][0]-gps.p[0])*kx,ay=(R[i-1][1]-gps.p[1])*KY,dx=(R[i][0]-R[i-1][0])*kx,dy=(R[i][1]-R[i-1][1])*KY,q=dx*dx+dy*dy,u=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,h=Math.hypot(ax+u*dx,ay+u*dy);if(h<off){off=h;w=CUM[i-1]+u*(CUM[i]-CUM[i-1])}}return[off,w]};
@@ -696,7 +863,7 @@ function frame(now){
   if(mode==='sim'&&playing){dist+=kmh/3.6*mult*dt;if(dist>=TOT){dist=TOT;arrived=true;playing=false;ui()}}
   const[c,hd]=mode==='sim'?[at(dist),heading(dist)]:gpsMove(dt),diff=((hd-bear+540)%360+360)%360-180;cur=c;bear+=diff*(1-Math.exp(-dt*3*Math.max(1,mult*.7)));
   if(now-hudT>120){hudT=now;hud()}
-  lmTick(now);
+  lmTick(now);rdTick(now);
   mb+=(manBlend(now)-mb)*(1-Math.exp(-dt*4*Math.max(1,mult*.7)));if(mb<.001)mb=0;
   const cam=camNow();
   if(Math.abs(cam.p-puck)>.2){puck=cam.p;$('arrow').style.transform=`perspective(260px) rotateX(${Math.min(puck,68)}deg)`}
@@ -728,7 +895,7 @@ function ui(){
   $('dist').value=S.d;$('pitch').value=S.p;$('fov').value=S.f;$('pos').value=S.y;$('kmh').value=kmh;
   $('fov').disabled=S.m==='mk';$('rw').value=rw;$('ex').value=exNow();$('ex').disabled=!ter||S.m==='mk';$('ter').setAttribute('aria-pressed',ter);$('o-ex').value=ter?exNow().toLocaleString('it')+'×'+(S.m==='mk'?' (fisso)':ex===1?' (reale)':''):'spento';$('rw').disabled=!ron;$('ron').setAttribute('aria-pressed',ron);$('o-rw').value=ron?rw.toLocaleString('it')+' m':'nascosto';
   $('o-dist').value=S.d+' m';$('o-pitch').value=S.p+'°';$('o-fov').value=S.f+'°'+(S.m==='mk'?' (fisso)':'');
-  $('o-pos').value=S.y===50?'centro':S.y+'% dall’alto';$('o-kmh').value=kmh+' km/h';
+  $('o-pos').value=S.y===50?'centro':S.y+'% dall’alto';$('o-kmh').value=kmh+' km/h'+(mult>1?' × '+mult+' = '+kmh*mult:'');for(const b of $('strada').children)b.setAttribute('aria-pressed',RO[b.dataset.k]);
   $('read').textContent=sum(S);
   for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.v===S.m);
   for(const b of $('fmt').children)b.setAttribute('aria-pressed',b.dataset.v===fmt);
@@ -781,6 +948,7 @@ $('sx').onclick=closeSearch;
 $('lmsel').onchange=e=>{const l=LMN.find(l=>l.i===e.target.value);e.target.value='';lmGo(l)};
 $('lmq').oninput=lmFind;
 $('lmb').onclick=()=>{lmOn=!lmOn;try{localStorage.setItem('applemaps-lm',lmOn?'1':'0')}catch(e){}if(bldW)bldW.postMessage({lm:lmOn});if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
+$('strada').onclick=e=>{const k=e.target.dataset.k;if(!k)return;RO[k]=!RO[k];try{localStorage.setItem('applemaps-strada',JSON.stringify(RO))}catch(x){}limK='?';trDirty=true;rdDraw();rdInfo();ui();hud()};
 $('perfb').onclick=()=>{const on=!PF.on&&perfStart();if(!PF.on&&!on)return say('Misura non disponibile in questo browser',3000);PF.on=on;PF.iv=[];PF.cpu={};PF.gpu={};PF.gframes=PF.frames=PF.last=PF.shown=0;$('perf').hidden=!on;$('perf').textContent='Misuro…';$('perfb').setAttribute('aria-pressed',on)};
 $('theme').onclick=e=>{const v=e.target.dataset.v;if(!v||(v==='night')===night)return;night=v==='night';try{localStorage.setItem('applemaps-theme',v)}catch(e){}if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
 $('full').onclick=()=>{const f=document.body.classList.toggle('full');$('full').firstChild.textContent=f?'Mostra controlli':'Schermo intero';$('full').setAttribute('aria-pressed',f);fit()};
