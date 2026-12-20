@@ -51,7 +51,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 #err{position:absolute;z-index:4;left:12px;right:12px;bottom:34px;background:#5a2424;border-radius:8px;padding:10px;font-size:14px}
 #panel{flex:1;overflow-y:auto;padding:14px 16px calc(24px + env(safe-area-inset-bottom));background:var(--panel)}
 body.full #panel{display:none}body.full #stage{flex:1}
-button,input[type=text]{font:inherit;color:inherit;border:1px solid var(--line);background:var(--field);border-radius:9px;min-height:44px;padding:8px 14px}
+#lmsel{width:100%;margin-top:8px}
+select,button,input[type=text]{font:inherit;color:inherit;border:1px solid var(--line);background:var(--field);border-radius:9px;min-height:44px;padding:8px 14px}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .seg{display:flex;gap:6px}.seg button{flex:1;padding:8px 6px}
@@ -117,6 +118,10 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <p>In MapKit il rilievo si può solo accendere o spegnere. Per cambiarne l'altezza passa a Camera libera.</p>
   <div class="row"><label for="kmh">Velocità simulata <output id="o-kmh"></output></label><input id="kmh" type="range" min="0" max="130" step="5"></div>
   <div class="seg row"><button id="perfb" aria-pressed="false">Prestazioni grafiche</button></div>
+
+  <h2>Monumenti 3D</h2>
+  <div class="seg"><button id="lmb" aria-pressed="true">Monumenti 3D</button></div>
+  <select id="lmsel" aria-label="Vai a un monumento"><option value="">Vai a un monumento…</option></select>
 
   <h2>Schermo</h2>
   <div class="seg" id="fmt"><button data-v="fill">Pieno</button><button data-v="cp">CarPlay 800×480</button><button data-v="wide">Largo 1920×720</button></div>
@@ -250,7 +255,7 @@ function roundWorker(){
     // un angolo appoggiato a un altro edificio resta vivo, altrimenti si aprono fessure tra case attaccate
     const touches=(v,id)=>{const l=G.get(Math.floor(v[0]/CELL)*100003+Math.floor(v[1]/CELL));if(!l)return false;
       for(const e of l){if(e[4]===id)continue;const dx=e[2]-e[0],dy=e[3]-e[1],q=dx*dx+dy*dy;let u=q?((v[0]-e[0])*dx+(v[1]-e[1])*dy)/q:0;u=u<0?0:u>1?1:u;if(Math.hypot(v[0]-e[0]-u*dx,v[1]-e[1]-u*dy)<near)return true}return false};
-    return{ext,feats:feats.map((f,id)=>({h:f.h,b:f.b,rings:f.rings.map(r=>{const n=r.length,o=[];
+    return{ext,feats:feats.map((f,id)=>({h:f.h,b:f.b,lm:f.lm,rings:f.rings.map(r=>{const n=r.length,o=[];
       for(let i=0;i<n;i++){const a=r[(i+n-1)%n],v=r[i],b=r[(i+1)%n];
         const ax=a[0]-v[0],ay=a[1]-v[1],bx=b[0]-v[0],by=b[1]-v[1],la=Math.hypot(ax,ay),lb=Math.hypot(bx,by);
         if(!la||!lb)continue;
@@ -267,7 +272,7 @@ function roundWorker(){
     const vals=[],vi=new Map(),val=v=>{let i=vi.get(v);if(i===undefined){i=vals.length;vi.set(v,i);vals.push(v)}return i};
     V(L,15<<3);V(L,2);add(L,10,te.encode('building'));
     let count=0;
-    for(const f of feats){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of f.rings[0]){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
+    for(const f of feats){if(f.lm)continue;let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of f.rings[0]){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
       if(Math.floor((x0+x1)/2/ext*n)!==cx||Math.floor((y0+y1)/2/ext*n)!==cy)continue;
       const g=[];let px=0,py=0;
       for(const r of f.rings){const q=[];let ar=0;
@@ -284,12 +289,26 @@ function roundWorker(){
     V(L,40);V(L,OUT);
     const O=[];V(O,26);V(O,L.length);const res=new Uint8Array(O.length+L.length);res.set(O);res.set(L,O.length);return res.buffer;
   }
+  let lmP=null,lmOn=self.LMON;
+  const marks=()=>lmP||(lmP=fetch(self.BASE+'monumenti/indice.json').then(r=>r.json()).catch(()=>{lmP=null;return[]}));
+  function mark(t,z,x,y,list){
+    const n=2**z,e=t.ext,px=c=>[((c[0]+180)/360*n-x)*e,((1-Math.asinh(Math.tan(c[1]*Math.PI/180))/Math.PI)/2*n-y)*e];
+    const P=[];for(const l of list){const a=px(l.p);if(Math.abs(a[0]-e/2)>e*1.5||Math.abs(a[1]-e/2)>e*1.5)continue;
+      for(const r of l.f){const q=r.map(px);let b=[1e9,1e9,-1e9,-1e9];for(const c of q)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];P.push({q,b})}}
+    if(!P.length)return;
+    const T=Math.max(1.5,1.5*e*n/(40075016.686*Math.cos(Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/n)))))); // tolleranza: un metro e mezzo
+    const hit=(c,{q})=>{let ins=false;for(let i=0,j=q.length-1;i<q.length;j=i++){const a=q[i],b=q[j];if((a[1]>c[1])!==(b[1]>c[1])&&c[0]<(b[0]-a[0])*(c[1]-a[1])/(b[1]-a[1])+a[0])ins=!ins;
+      const dx=b[0]-a[0],dy=b[1]-a[1],w=dx*dx+dy*dy,u=w?Math.max(0,Math.min(1,((c[0]-a[0])*dx+(c[1]-a[1])*dy)/w)):0;if(Math.hypot(c[0]-a[0]-u*dx,c[1]-a[1]-u*dy)<T)return true}return ins};
+    for(const f of t.feats){const r=f.rings[0];for(const o of P){const b=o.b,c=r[0];if(c[0]<b[0]-T*3||c[0]>b[2]+T*3||c[1]<b[1]-T*3||c[1]>b[3]+T*3){let any=false;for(const v of r)if(v[0]>b[0]&&v[0]<b[2]&&v[1]>b[1]&&v[1]<b[3]){any=true;break}if(!any)continue}
+      let k=0;for(const v of r)if(hit(v,o))k++;if(k>=r.length*.8){f.lm=true;break}}}
+  }
   async function parent(z,x,y){
     if(!urlP){urlP=fetch('https://tiles.openfreemap.org/planet').then(r=>{if(!r.ok)throw Error('tilejson '+r.status);return r.json()}).then(j=>j.tiles[0]);urlP.catch(()=>{urlP=null})}
     const u=(await urlP).replace('{z}',z).replace('{x}',x).replace('{y}',y),r=await fetch(u);
     if(r.status===404||r.status===204)return{ext:4096,feats:[]};
     if(!r.ok)throw Error('tile '+r.status);
-    const buf=await r.arrayBuffer(),t0=performance.now(),t=decode(buf);
+    const buf=await r.arrayBuffer(),list=lmOn?await marks():[],t0=performance.now(),t=decode(buf);
+    try{mark(t,z,x,y,list)}catch(e){}
     if(z<14)return t;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
     const mpu=40075016.686*Math.cos(lat)/2**z/t.ext;
@@ -313,7 +332,7 @@ function roundWorker(){
     for(let i=0;i<2;i++){box(A,B,1,W);box(B,A,W,1)}
     for(let i=0;i<W*W;i++){D[i*4]=D[i*4+1]=D[i*4+2]=0;D[i*4+3]=A[i]}
     g.putImageData(im,0,0);const o=new OffscreenCanvas(N,N);o.getContext('2d').drawImage(c,-P,-P);return o.transferToImageBitmap()}
-  onmessage=async e=>{const{id,z,x,y,sh}=e.data;let t0=0;try{
+  onmessage=async e=>{if('lm' in e.data){lmOn=e.data.lm;cache.clear();return}const{id,z,x,y,sh}=e.data;let t0=0;try{
     const k=Math.max(0,z-14),n=2**k,pz=z-k,px=Math.floor(x/n),py=Math.floor(y/n),key=pz+'/'+px+'/'+py;
     let t=cache.get(key);if(!t){t=parent(pz,px,py);cache.set(key,t);t.catch(()=>cache.delete(key));if(cache.size>40)cache.delete(cache.keys().next().value)}
     t=await t;t0=performance.now();
@@ -328,11 +347,12 @@ for(const G of [window.WebGL2RenderingContext,window.WebGLRenderingContext]){if(
     'if(normal.z<1.0){float zt=(elevation-height_terrain3d_offset)/max(height-height_terrain3d_offset,1.0);vec3 low=mix(vec3(.42,.46,.56),vec3(.70,.735,.81),smoothstep(.3,.8,colorvalue));v_color.rgb*=mix(low,vec3(1.0),zt);}v_color*=u_opacity;');return f.call(this,o,c)}}
 const BG={};const bgTime=(k,ms)=>{const b=BG[k]=BG[k]||[];b.push(ms||0);if(b.length>40)b.shift()};
 const canShadow=typeof OffscreenCanvas!=='undefined'&&!!OffscreenCanvas.prototype.transferToImageBitmap;
+let lmOn=true;try{lmOn=localStorage.getItem('applemaps-lm')!=='0'}catch(e){}
 const bldWait=new Map();let bldId=0,bldW=null,bldErr=0;
 // riserva: dopo 3 errori sulle tessere vicine torna agli edifici originali
 function bldFail(){if(++bldErr<3||!bldW)return;bldW.terminate();bldW=null;bldWait.clear();if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}}
 try{
-  bldW=new Worker(URL.createObjectURL(new Blob(['('+roundWorker+')()'],{type:'text/javascript'})));
+  bldW=new Worker(URL.createObjectURL(new Blob(['self.BASE='+JSON.stringify(new URL('.',location.href).href)+';self.LMON='+lmOn+';('+roundWorker+')()'],{type:'text/javascript'})));
   bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));if(!w[3])bldFail()}else{bgTime(w[3]?'Ombre':'Palazzi',e.data.ms);if(w[2]>13)bldErr=0;w[0]({data:e.data.d})}};
   bldW.onerror=()=>{bldErr=3;bldFail()};
   maplibregl.addProtocol('tondi',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('tondi://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no,z]);bldW.postMessage({id,z,x,y})}));
@@ -428,6 +448,63 @@ const manLayer={id:'man',type:'custom',renderingMode:'3d',
     gl.depthMask(false);gl.depthFunc(gl.GREATER);gl.uniform1f(this.u.al,.4);gl.drawArrays(gl.TRIANGLES,0,this.n); // dietro un palazzo: in trasparenza
     gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.uniform1f(this.u.al,1);gl.drawArrays(gl.TRIANGLES,0,this.n);
   }};
+// ---------- Monumenti: modelli 3D (CC0) al posto delle sagome di OpenStreetMap ----------
+let LM=[];
+function lmParse(buf,l){ // GLB -> un solo blocco di vertici con i colori di giorno e di notte già illuminati
+  const dv=new DataView(buf),n=dv.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,n))),base=20+n+8;
+  const acc=i=>{const a=j.accessors[i],v=j.bufferViews[a.bufferView],k={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],A={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType],o=base+(v.byteOffset||0)+(a.byteOffset||0),st=v.byteStride||k*A.BYTES_PER_ELEMENT;
+    if(st===k*A.BYTES_PER_ELEMENT)return new A(buf.slice(o,o+a.count*st));const r=new A(a.count*k);for(let i=0;i<a.count;i++)r.set(new A(buf.slice(o+i*st,o+i*st+k*A.BYTES_PER_ELEMENT)),i*k);return r};
+  const pr=[];(j.nodes||[]).forEach(N=>{if(N.mesh==null)return;const t=N.translation||[0,0,0],sc=N.scale||[1,1,1];for(const q of j.meshes[N.mesh].primitives)pr.push([q,t,sc])});
+  let nv=0,ni=0;for(const[q]of pr){nv+=j.accessors[q.attributes.POSITION].count;ni+=q.indices!=null?j.accessors[q.indices].count:j.accessors[q.attributes.POSITION].count}
+  const V=new ArrayBuffer(nv*20),F=new Float32Array(V),U=new Uint8Array(V),I=new Uint32Array(ni),t=l.b*Math.PI/180,C=Math.cos(t),S=Math.sin(t);let o=0,io=0;
+  const sun=[-.557,-.321,.766],byte=x=>Math.round(255*Math.min(1,Math.max(0,x)**(1/2.2)));
+  const FL=[1,.823,.623],W=[1,.72,.4];
+  for(const[q,T,sc]of pr){const P=acc(q.attributes.POSITION),N=q.attributes.NORMAL!=null?acc(q.attributes.NORMAL):null,L=q.attributes._FLOODLIGHT!=null?acc(q.attributes._FLOODLIGHT):null,m=(j.materials||[])[q.material]||{},b=(m.pbrMetallicRoughness||{}).baseColorFactor||[.7,.7,.7,1],nm=m.name||'',glow=/^(window|lamp)|^entrance$/.test(nm)&&!/vault/.test(nm)?W:null,c=P.length/3;
+    for(let i=0;i<c;i++){const x=P[i*3]*sc[0]+T[0],y=P[i*3+1]*sc[1]+T[1],z=P[i*3+2]*sc[2]+T[2],k=o+i,g=k*20;
+      F[k*5]=(x*C-z*S)*l.s;F[k*5+1]=(x*S+z*C)*l.s;F[k*5+2]=y*l.s; // est, sud, alto
+      const nx=N?N[i*3]:0,ny=N?N[i*3+1]:1,nz=N?N[i*3+2]:0,e=nx*C-nz*S,s=nx*S+nz*C,d=Math.max(0,e*sun[0]+s*sun[1]+ny*sun[2]),li=.5+.14*ny+.5*d,nl=(.72+.14*(1+ny))**2.2,f=L?Math.min(1,Math.max(0,L[i]))*.9:0;
+      for(let a=0;a<3;a++){const v=b[a],dim=v*nl*.16+[.012,.016,.03][a];U[g+12+a]=byte(v*li);U[g+16+a]=byte(glow?glow[a]:dim+(v*FL[a]*nl-dim)*f)}U[g+15]=U[g+19]=255}
+    if(q.indices!=null){const x=acc(q.indices);for(let i=0;i<x.length;i++)I[io++]=x[i]+o}else for(let i=0;i<c;i++)I[io++]=i+o;
+    o+=c}
+  return{V,I}}
+let lmBusy=0;
+async function lmLoad(l,hi){
+  lmBusy++;l.loading=true;
+  try{const x=await fetch('monumenti/'+l.id+(hi?'.detail':'')+'.glb');if(!x.ok)throw Error(x.status);l.next=lmParse(await x.arrayBuffer(),l);l.hi=hi}
+  catch(e){l.retry=performance.now()+20000;console.warn('monumento',l.id,e)}
+  l.loading=false;lmBusy--}
+let lmT=0;
+function lmTick(now){ // carica i modelli vicini, quelli dettagliati solo a breve distanza, e libera i lontani
+  if(!lmOn||now-lmT<700)return;lmT=now;
+  for(const l of LM){l.dist=far(cur,l.p);if(l.loading||lmBusy>1||now<(l.retry||0))continue;
+    if(l.dist<5000&&!l.gl&&!l.next)lmLoad(l,!!l.d&&l.dist<900);else if(l.gl&&l.d&&!l.hi&&l.dist<900)lmLoad(l,true)}}
+const lmLayer={id:'lm',type:'custom',renderingMode:'3d',
+  onAdd(m,gl){const sh=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);return o},P=this.p=gl.createProgram();
+    gl.attachShader(P,sh(gl.VERTEX_SHADER,'uniform mat4 m;uniform float n;attribute vec3 a;attribute vec3 d;attribute vec3 k;varying vec3 c;void main(){c=mix(d,k,n);gl_Position=m*vec4(a,1.);}'));
+    gl.attachShader(P,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 c;void main(){gl_FragColor=vec4(c,1.);}'));gl.linkProgram(P);
+    this.a=gl.getAttribLocation(P,'a');this.d=gl.getAttribLocation(P,'d');this.k=gl.getAttribLocation(P,'k');this.m=gl.getUniformLocation(P,'m');this.n=gl.getUniformLocation(P,'n')},
+  free(gl,l){if(l.gl){gl.deleteBuffer(l.gl.v);gl.deleteBuffer(l.gl.i);l.gl=null}},
+  onRemove(m,gl){gl.deleteProgram(this.p);for(const l of LM)this.free(gl,l)},
+  render(gl,args){
+    if(!lmOn)return;let on=false;
+    for(const l of LM){
+      if(l.next){this.free(gl,l);const v=gl.createBuffer(),i=gl.createBuffer();gl.bindVertexArray&&gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,l.next.V,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,l.next.I,gl.STATIC_DRAW);l.gl={v,i,n:l.next.I.length};l.next=null}
+      if(!l.gl)continue;if(l.dist>9000){this.free(gl,l);continue}
+      if(!on){on=true;gl.useProgram(this.p);gl.uniform1f(this.n,night?1:0);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND)}
+      const W=map.transform.worldSize,o=maplibregl.MercatorCoordinate.fromLngLat(l.p),k=W/(40075016.686*Math.cos(l.p[1]*Math.PI/180)),M=args.modelViewProjectionMatrix,X=o.x*W,Y=o.y*W,Z=(map.queryTerrainElevation(l.p)||0)+l.e,F=new Float32Array(16);
+      for(let i=0;i<4;i++){F[i]=M[i]*k;F[4+i]=M[4+i]*k;F[8+i]=M[8+i];F[12+i]=M[i]*X+M[4+i]*Y+M[8+i]*Z+M[12+i]}
+      gl.uniformMatrix4fv(this.m,false,F);gl.bindBuffer(gl.ARRAY_BUFFER,l.gl.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,l.gl.i);
+      gl.enableVertexAttribArray(this.a);gl.vertexAttribPointer(this.a,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(this.d);gl.vertexAttribPointer(this.d,3,gl.UNSIGNED_BYTE,true,20,12);gl.enableVertexAttribArray(this.k);gl.vertexAttribPointer(this.k,3,gl.UNSIGNED_BYTE,true,20,16);
+      gl.drawElements(gl.TRIANGLES,l.gl.n,gl.UNSIGNED_INT,0)}
+    if(on)gl.enable(gl.BLEND)}};
+async function lmInit(){
+  try{LM=await(await fetch('monumenti/indice.json')).json()}catch(e){$('lmsel').disabled=true;return}
+  let g=null;for(const l of LM){if(!g||g.label!==l.g){g=document.createElement('optgroup');g.label=l.g;$('lmsel').append(g)}const o=document.createElement('option');o.value=l.id;o.textContent=l.n;g.append(o)}}
+async function lmVisit(l){ // breve giro simulato nelle strade attorno al monumento
+  if(busy)return;busy=true;say('Vado a '+l.n+'…');const kx=111320*Math.cos(l.p[1]*Math.PI/180),q=(x,y)=>[l.p[0]+x/kx,l.p[1]+y/KY];
+  try{await loadRoute(q(-420,-330),{p:q(380,330),a:l.n})}
+  catch(e){setPath([q(-330,-260),q(-120,-95)]);setSteps([{type:'arrive',mod:'',name:l.n,at:TOT}]);hasRoute=true;applyRoute()}
+  dest=null;busy=false;startSim();say(l.n,3500)}
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const HOR={day:'#e3eef8',night:'#2a3444'};
 const skyFill={id:'skyfill',type:'custom',renderingMode:'2d',
@@ -445,7 +522,7 @@ let map=null, dist=0, bear=0, last=0, cur=R[0], veh=null, dT=0, onWay=false, off
 try{
   map=new maplibregl.Map({container:'map',style:style(night),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true},fadeDuration:0});
   map.on('error',e=>{if(!map.isStyleLoaded())fail('Alcuni dati della mappa non si caricano. Controlla la connessione e ricarica la pagina.');console.warn(e.error)});
-  map.on('style.load',()=>{applyRoute();if(!map.getLayer('man'))map.addLayer(manLayer);if(!map.getLayer('skyfill'))map.addLayer(skyFill)});
+  map.on('style.load',()=>{applyRoute();if(!map.getLayer('lm'))map.addLayer(lmLayer);if(!map.getLayer('man'))map.addLayer(manLayer);if(!map.getLayer('skyfill'))map.addLayer(skyFill)});
   map.on('idle',()=>{$('err').hidden=true});
 }catch(e){fail('La mappa 3D non si avvia su questo browser (serve WebGL).')}
 
@@ -464,8 +541,8 @@ function camNow(){
 function zoomFor(lat,h,D){const px=.5*h/Math.tan(S.f*Math.PI/360);return Math.log2(40075016.686*Math.cos(lat*Math.PI/180)*px/(512*D))}
 // ---------- prestazioni grafiche ----------
 // CPU: tempo di preparazione di ogni parte. GPU: tempo di disegno, dove il browser permette di misurarlo.
-const PCAT={bg:'Terreno',cover:'Terreno',park:'Terreno',water:'Terreno',shade:'Terreno','s-case':'Strade','b-case':'Strade','s-road':'Strade','b-road':'Strade',ombre:'Ombre','r-case':'Percorso',r:'Percorso','man-sh':'Percorso',bld:'Palazzi',names:'Nomi delle vie',man:'Frecce 3D',skyfill:'Cielo'};
-const PROWS=['Terreno','Strade','Ombre','Percorso','Palazzi','Nomi delle vie','Frecce 3D','Cielo','Altro'];
+const PCAT={bg:'Terreno',cover:'Terreno',park:'Terreno',water:'Terreno',shade:'Terreno','s-case':'Strade','b-case':'Strade','s-road':'Strade','b-road':'Strade',ombre:'Ombre','r-case':'Percorso',r:'Percorso','man-sh':'Percorso',bld:'Palazzi',names:'Nomi delle vie',man:'Frecce 3D',skyfill:'Cielo',lm:'Monumenti'};
+const PROWS=['Terreno','Strade','Ombre','Percorso','Palazzi','Monumenti','Nomi delle vie','Frecce 3D','Cielo','Altro'];
 const PF={on:false,frames:0,cpu:{},gpu:{},gframes:0,stack:[],t:0,iv:[],last:0,shown:0,ext:null,q:null,pend:[],gnow:false,n:0};
 function pSwitch(){ // chiude il tratto in corso: ogni istante è attribuito a una sola voce
   const t=performance.now(),c=PF.stack[PF.stack.length-1];if(c)PF.cpu[c]=(PF.cpu[c]||0)+t-PF.t;PF.t=t;
@@ -611,6 +688,7 @@ function frame(now){
   if(mode==='sim'&&playing){dist+=kmh/3.6*mult*dt;if(dist>=TOT){dist=TOT;arrived=true;playing=false;ui()}}
   const[c,hd]=mode==='sim'?[at(dist),heading(dist)]:gpsMove(dt),diff=((hd-bear+540)%360+360)%360-180;cur=c;bear+=diff*(1-Math.exp(-dt*3*Math.max(1,mult*.7)));
   if(now-hudT>120){hudT=now;hud()}
+  lmTick(now);
   mb+=(manBlend(now)-mb)*(1-Math.exp(-dt*4*Math.max(1,mult*.7)));if(mb<.001)mb=0;
   const cam=camNow();
   if(Math.abs(cam.p-puck)>.2){puck=cam.p;$('arrow').style.transform=`perspective(260px) rotateX(${Math.min(puck,68)}deg)`}
@@ -646,7 +724,7 @@ function ui(){
   $('read').textContent=sum(S);
   for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.v===S.m);
   for(const b of $('fmt').children)b.setAttribute('aria-pressed',b.dataset.v===fmt);
-  $('play').textContent=playing?'Pausa':'Avvia';$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1);$('screen').classList.toggle('night',night);for(const b of $('theme').children)b.setAttribute('aria-pressed',(b.dataset.v==='night')===night);
+  $('play').textContent=playing?'Pausa':'Avvia';$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1);$('screen').classList.toggle('night',night);$('lmb').setAttribute('aria-pressed',lmOn);for(const b of $('theme').children)b.setAttribute('aria-pressed',(b.dataset.v==='night')===night);
   const st=$('status');st.className='';
   if(S.m==='free')st.textContent='Inquadratura senza vincoli: con un FOV diverso da 30° serve un motore diverso da MapKit.';
   else if(S.d>=1000&&S.p>=60){st.className='warn';st.textContent='A rischio: su CarPlay è stato segnalato che a 1000 m MapKit rifiuta un tilt di 60°.'}
@@ -692,6 +770,8 @@ $('sq').onfocus=()=>{$('sx').hidden=false;$('turn').hidden=true;$('sq').select()
 $('sq').oninput=()=>{clearTimeout(sT);const q=$('sq').value.trim();if(q.length<3){if(sA)sA.abort();return list(recent())}sT=setTimeout(()=>find(q),300)};
 $('sq').onkeydown=e=>{if(e.key==='Escape')closeSearch();if(e.key==='Enter'){e.preventDefault();clearTimeout(sT);const b=$('sres').querySelector('button'),q=$('sq').value.trim();if(q.length>=3){if(b&&$('sq').dataset.q===q)b.click();else find(q,true)}}};
 $('sx').onclick=closeSearch;
+$('lmsel').onchange=e=>{const l=LM.find(l=>l.id===e.target.value);e.target.value='';if(l){if(!lmOn)$('lmb').click();lmVisit(l)}};
+$('lmb').onclick=()=>{lmOn=!lmOn;try{localStorage.setItem('applemaps-lm',lmOn?'1':'0')}catch(e){}if(bldW)bldW.postMessage({lm:lmOn});if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
 $('perfb').onclick=()=>{const on=!PF.on&&perfStart();if(!PF.on&&!on)return say('Misura non disponibile in questo browser',3000);PF.on=on;PF.iv=[];PF.cpu={};PF.gpu={};PF.gframes=PF.frames=PF.last=PF.shown=0;$('perf').hidden=!on;$('perf').textContent='Misuro…';$('perfb').setAttribute('aria-pressed',on)};
 $('theme').onclick=e=>{const v=e.target.dataset.v;if(!v||(v==='night')===night)return;night=v==='night';try{localStorage.setItem('applemaps-theme',v)}catch(e){}if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
 $('full').onclick=()=>{const f=document.body.classList.toggle('full');$('full').firstChild.textContent=f?'Mostra controlli':'Schermo intero';$('full').setAttribute('aria-pressed',f);fit()};
@@ -700,7 +780,7 @@ $('link').onclick=e=>copy(e.target,location.origin+location.pathname+'#'+new URL
 $('copy').onclick=e=>copy(e.target,swift());
 addEventListener('hashchange',()=>set(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))));
 new ResizeObserver(fit).observe($('stage'));
-ui();hud();fit();requestAnimationFrame(frame);askGps();
+ui();hud();fit();requestAnimationFrame(frame);askGps();lmInit();
 </script>
 </body>
 </html>
