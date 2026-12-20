@@ -51,7 +51,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 #err{position:absolute;z-index:4;left:12px;right:12px;bottom:34px;background:#5a2424;border-radius:8px;padding:10px;font-size:14px}
 #panel{flex:1;overflow-y:auto;padding:14px 16px calc(24px + env(safe-area-inset-bottom));background:var(--panel)}
 body.full #panel{display:none}body.full #stage{flex:1}
-#lmsel{width:100%;margin-top:8px}
+#lmsel,#lmq{width:100%;margin-top:8px}
+#lmres{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow-y:auto}#lmres button{width:100%;text-align:left;display:block;margin-bottom:4px}#lmres small{display:block;opacity:.7}
 select,button,input[type=text]{font:inherit;color:inherit;border:1px solid var(--line);background:var(--field);border-radius:9px;min-height:44px;padding:8px 14px}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -122,6 +123,7 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <h2>Monumenti 3D</h2>
   <div class="seg"><button id="lmb" aria-pressed="true">Monumenti 3D</button></div>
   <select id="lmsel" aria-label="Vai a un monumento"><option value="">Vai a un monumento…</option></select>
+  <input id="lmq" type="text" autocomplete="off" placeholder="Cerca tra tutti i monumenti…" aria-label="Cerca tra tutti i monumenti"><ul id="lmres" hidden></ul>
 
   <h2>Schermo</h2>
   <div class="seg" id="fmt"><button data-v="fill">Pieno</button><button data-v="cp">CarPlay 800×480</button><button data-v="wide">Largo 1920×720</button></div>
@@ -289,8 +291,14 @@ function roundWorker(){
     V(L,40);V(L,OUT);
     const O=[];V(O,26);V(O,L.length);const res=new Uint8Array(O.length+L.length);res.set(O);res.set(L,O.length);return res.buffer;
   }
-  let lmP=null,lmOn=self.LMON;
-  const marks=()=>lmP||(lmP=fetch(self.BASE+'monumenti/indice.json').then(r=>r.json()).catch(()=>{lmP=null;return[]}));
+  let lmP=null,lmOn=self.LMON;const lmZ=new Map();
+  async function marks(z,x,y){
+    const n=2**z,lon=v=>v/n*360-180,lat=v=>Math.atan(Math.sinh(Math.PI*(1-2*v/n)))*180/Math.PI,E=.05;
+    if(!lmP){lmP=fetch(self.BASE+'monumenti/zone.json').then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(l=>new Set(l.map(k=>k.join('_'))));lmP.catch(()=>{lmP=null})}
+    const idx=await lmP,w=[];
+    for(let a=Math.floor(lon(x)-E);a<=Math.floor(lon(x+1)+E);a++)for(let b=Math.floor(lat(y+1)-E);b<=Math.floor(lat(y)+E);b++){const k=a+'_'+b;if(!idx.has(k))continue;
+      if(!lmZ.has(k)){const q=fetch(self.BASE+'monumenti/zone/'+k+'.json').then(r=>{if(!r.ok)throw Error(r.status);return r.json()});lmZ.set(k,q);q.catch(()=>lmZ.delete(k))}w.push(lmZ.get(k))}
+    return(await Promise.all(w)).flat()}
   function mark(t,z,x,y,list){
     const n=2**z,e=t.ext,px=c=>[((c[0]+180)/360*n-x)*e,((1-Math.asinh(Math.tan(c[1]*Math.PI/180))/Math.PI)/2*n-y)*e];
     const P=[];for(const l of list){const a=px(l.p);if(Math.abs(a[0]-e/2)>e*1.5||Math.abs(a[1]-e/2)>e*1.5)continue;
@@ -307,7 +315,7 @@ function roundWorker(){
     const u=(await urlP).replace('{z}',z).replace('{x}',x).replace('{y}',y),r=await fetch(u);
     if(r.status===404||r.status===204)return{ext:4096,feats:[]};
     if(!r.ok)throw Error('tile '+r.status);
-    const buf=await r.arrayBuffer(),list=lmOn?await marks():[],t0=performance.now(),t=decode(buf);
+    const buf=await r.arrayBuffer(),list=lmOn&&z>=12?await marks(z,x,y).catch(()=>[]):[],t0=performance.now(),t=decode(buf);
     try{mark(t,z,x,y,list)}catch(e){}
     if(z<14)return t;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
@@ -448,36 +456,24 @@ const manLayer={id:'man',type:'custom',renderingMode:'3d',
     gl.depthMask(false);gl.depthFunc(gl.GREATER);gl.uniform1f(this.u.al,.4);gl.drawArrays(gl.TRIANGLES,0,this.n); // dietro un palazzo: in trasparenza
     gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.uniform1f(this.u.al,1);gl.drawArrays(gl.TRIANGLES,0,this.n);
   }};
-// ---------- Monumenti: modelli 3D (CC0) al posto delle sagome di OpenStreetMap ----------
-let LM=[];
-function lmParse(buf,l){ // GLB -> un solo blocco di vertici con i colori di giorno e di notte già illuminati
-  const dv=new DataView(buf),n=dv.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,n))),base=20+n+8;
-  const acc=i=>{const a=j.accessors[i],v=j.bufferViews[a.bufferView],k={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],A={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType],o=base+(v.byteOffset||0)+(a.byteOffset||0),st=v.byteStride||k*A.BYTES_PER_ELEMENT;
-    if(st===k*A.BYTES_PER_ELEMENT)return new A(buf.slice(o,o+a.count*st));const r=new A(a.count*k);for(let i=0;i<a.count;i++)r.set(new A(buf.slice(o+i*st,o+i*st+k*A.BYTES_PER_ELEMENT)),i*k);return r};
-  const pr=[];(j.nodes||[]).forEach(N=>{if(N.mesh==null)return;const t=N.translation||[0,0,0],sc=N.scale||[1,1,1];for(const q of j.meshes[N.mesh].primitives)pr.push([q,t,sc])});
-  let nv=0,ni=0;for(const[q]of pr){nv+=j.accessors[q.attributes.POSITION].count;ni+=q.indices!=null?j.accessors[q.indices].count:j.accessors[q.attributes.POSITION].count}
-  const V=new ArrayBuffer(nv*20),F=new Float32Array(V),U=new Uint8Array(V),I=new Uint32Array(ni),t=l.b*Math.PI/180,C=Math.cos(t),S=Math.sin(t);let o=0,io=0;
-  const sun=[-.557,-.321,.766],byte=x=>Math.round(255*Math.min(1,Math.max(0,x)**(1/2.2)));
-  const FL=[1,.823,.623],W=[1,.72,.4];
-  for(const[q,T,sc]of pr){const P=acc(q.attributes.POSITION),N=q.attributes.NORMAL!=null?acc(q.attributes.NORMAL):null,L=q.attributes._FLOODLIGHT!=null?acc(q.attributes._FLOODLIGHT):null,m=(j.materials||[])[q.material]||{},b=(m.pbrMetallicRoughness||{}).baseColorFactor||[.7,.7,.7,1],nm=m.name||'',glow=/^(window|lamp)|^entrance$/.test(nm)&&!/vault/.test(nm)?W:null,c=P.length/3;
-    for(let i=0;i<c;i++){const x=P[i*3]*sc[0]+T[0],y=P[i*3+1]*sc[1]+T[1],z=P[i*3+2]*sc[2]+T[2],k=o+i,g=k*20;
-      F[k*5]=(x*C-z*S)*l.s;F[k*5+1]=(x*S+z*C)*l.s;F[k*5+2]=y*l.s; // est, sud, alto
-      const nx=N?N[i*3]:0,ny=N?N[i*3+1]:1,nz=N?N[i*3+2]:0,e=nx*C-nz*S,s=nx*S+nz*C,d=Math.max(0,e*sun[0]+s*sun[1]+ny*sun[2]),li=.5+.14*ny+.5*d,nl=(.72+.14*(1+ny))**2.2,f=L?Math.min(1,Math.max(0,L[i]))*.9:0;
-      for(let a=0;a<3;a++){const v=b[a],dim=v*nl*.16+[.012,.016,.03][a];U[g+12+a]=byte(v*li);U[g+16+a]=byte(glow?glow[a]:dim+(v*FL[a]*nl-dim)*f)}U[g+15]=U[g+19]=255}
-    if(q.indices!=null){const x=acc(q.indices);for(let i=0;i<x.length;i++)I[io++]=x[i]+o}else for(let i=0;i<c;i++)I[io++]=i+o;
-    o+=c}
-  return{V,I}}
-let lmBusy=0;
+// ---------- Monumenti: modelli 3D al posto delle sagome di OpenStreetMap (crediti in monumenti/crediti.html) ----------
+let LM=[],lmIdx=null,lmIT=0,lmBusy=0,lmT=0;const lmZones=new Map();
 async function lmLoad(l,hi){
   lmBusy++;l.loading=true;
-  try{const x=await fetch('monumenti/'+l.id+(hi?'.detail':'')+'.glb');if(!x.ok)throw Error(x.status);l.next=lmParse(await x.arrayBuffer(),l);l.hi=hi}
-  catch(e){l.retry=performance.now()+20000;console.warn('monumento',l.id,e)}
+  try{const x=await fetch('monumenti/modelli/'+l.i+(hi?'~d':'')+'.bin');if(!x.ok)throw Error(x.status);
+    const b=await new Response(x.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),h=new Uint32Array(b,0,4);if(h[0]!==0x314e4f4d)throw Error('formato');
+    l.next={b,nv:h[1],ni:h[2],big:h[3],s:new Float32Array(b,16,1)[0]};l.hi=hi}
+  catch(e){l.retry=performance.now()+20000;console.warn('monumento',l.i,e)}
   l.loading=false;lmBusy--}
-let lmT=0;
+async function lmZone(k){
+  lmZones.set(k,[]);try{const r=await fetch('monumenti/zone/'+k+'.json');if(!r.ok)throw Error(r.status);const L=await r.json();for(const l of L)delete l.f;lmZones.set(k,L);LM=[...lmZones.values()].flat()}catch(e){setTimeout(()=>lmZones.delete(k),20000)}}
 function lmTick(now){ // carica i modelli vicini, quelli dettagliati solo a breve distanza, e libera i lontani
-  if(!lmOn||now-lmT<700)return;lmT=now;
-  for(const l of LM){l.dist=far(cur,l.p);if(l.loading||lmBusy>1||now<(l.retry||0))continue;
-    if(l.dist<5000&&!l.gl&&!l.next)lmLoad(l,!!l.d&&l.dist<900);else if(l.gl&&l.d&&!l.hi&&l.dist<900)lmLoad(l,true)}}
+  if(!lmOn||now-lmT<700||!window.DecompressionStream)return;lmT=now;
+  if(!lmIdx){if(now>=lmIT){lmIT=now+15000;fetch('monumenti/zone.json').then(r=>r.json()).then(z=>{lmIdx=new Set(z.map(k=>k.join('_')))}).catch(()=>{})}return}
+  const dx=6000/(111320*Math.cos(cur[1]*Math.PI/180)),dy=6000/KY;
+  for(const x of new Set([Math.floor(cur[0]-dx),Math.floor(cur[0]+dx)]))for(const y of new Set([Math.floor(cur[1]-dy),Math.floor(cur[1]+dy)])){const k=x+'_'+y;if(lmIdx.has(k)&&!lmZones.has(k))lmZone(k)}
+  const c=[];for(const l of LM){l.dist=Math.max(0,far(cur,l.p)-l.r);if(!l.loading&&!l.next&&now>=(l.retry||0)&&l.dist<5000&&(!l.gl||(l.d&&!l.hi&&l.dist<900)))c.push(l)}
+  c.sort((a,b)=>a.dist-b.dist);for(const l of c){if(lmBusy>2)break;lmLoad(l,!!l.d&&l.dist<900)}}
 const lmLayer={id:'lm',type:'custom',renderingMode:'3d',
   onAdd(m,gl){const sh=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);return o},P=this.p=gl.createProgram();
     gl.attachShader(P,sh(gl.VERTEX_SHADER,'uniform mat4 m;uniform float n;attribute vec3 a;attribute vec3 d;attribute vec3 k;varying vec3 c;void main(){c=mix(d,k,n);gl_Position=m*vec4(a,1.);}'));
@@ -486,20 +482,32 @@ const lmLayer={id:'lm',type:'custom',renderingMode:'3d',
   free(gl,l){if(l.gl){gl.deleteBuffer(l.gl.v);gl.deleteBuffer(l.gl.i);l.gl=null}},
   onRemove(m,gl){gl.deleteProgram(this.p);for(const l of LM)this.free(gl,l)},
   render(gl,args){
-    if(!lmOn)return;let on=false;
+    if(!lmOn)return;let on=false;gl.bindVertexArray&&gl.bindVertexArray(null);
     for(const l of LM){
-      if(l.next){this.free(gl,l);const v=gl.createBuffer(),i=gl.createBuffer();gl.bindVertexArray&&gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,l.next.V,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,l.next.I,gl.STATIC_DRAW);l.gl={v,i,n:l.next.I.length};l.next=null}
-      if(!l.gl)continue;if(l.dist>9000){this.free(gl,l);continue}
+      if(l.next){const g=l.next;this.free(gl,l);const v=gl.createBuffer(),i=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(g.b,20,g.nv*16),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(g.b,20+g.nv*16,g.ni*(g.big?4:2)),gl.STATIC_DRAW);l.gl={v,i,n:g.ni,nv:g.nv,t:g.big?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,s:g.s};l.next=null}
+      if(!l.gl)continue;if(l.dist>9000){this.free(gl,l);l.hi=false;continue}
       if(!on){on=true;gl.useProgram(this.p);gl.uniform1f(this.n,night?1:0);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND)}
-      const W=map.transform.worldSize,o=maplibregl.MercatorCoordinate.fromLngLat(l.p),k=W/(40075016.686*Math.cos(l.p[1]*Math.PI/180)),M=args.modelViewProjectionMatrix,X=o.x*W,Y=o.y*W,Z=(map.queryTerrainElevation(l.p)||0)+l.e,F=new Float32Array(16);
-      for(let i=0;i<4;i++){F[i]=M[i]*k;F[4+i]=M[4+i]*k;F[8+i]=M[8+i];F[12+i]=M[i]*X+M[4+i]*Y+M[8+i]*Z+M[12+i]}
+      const W=map.transform.worldSize,o=maplibregl.MercatorCoordinate.fromLngLat(l.p),k=W/(40075016.686*Math.cos(l.p[1]*Math.PI/180)),M=args.modelViewProjectionMatrix,X=o.x*W,Y=o.y*W,Z=(map.queryTerrainElevation(l.g||l.p)||0)+(l.e||0),q=l.gl.s,F=new Float32Array(16);
+      for(let i=0;i<4;i++){F[i]=M[i]*k*q;F[4+i]=M[4+i]*k*q;F[8+i]=M[8+i]*q;F[12+i]=M[i]*X+M[4+i]*Y+M[8+i]*Z+M[12+i]}
       gl.uniformMatrix4fv(this.m,false,F);gl.bindBuffer(gl.ARRAY_BUFFER,l.gl.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,l.gl.i);
-      gl.enableVertexAttribArray(this.a);gl.vertexAttribPointer(this.a,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(this.d);gl.vertexAttribPointer(this.d,3,gl.UNSIGNED_BYTE,true,20,12);gl.enableVertexAttribArray(this.k);gl.vertexAttribPointer(this.k,3,gl.UNSIGNED_BYTE,true,20,16);
-      gl.drawElements(gl.TRIANGLES,l.gl.n,gl.UNSIGNED_INT,0)}
-    if(on)gl.enable(gl.BLEND)}};
+      const nv=l.gl.nv;gl.enableVertexAttribArray(this.a);gl.vertexAttribPointer(this.a,3,gl.SHORT,false,8,0);gl.enableVertexAttribArray(this.d);gl.vertexAttribPointer(this.d,3,gl.UNSIGNED_BYTE,true,4,nv*8);gl.enableVertexAttribArray(this.k);gl.vertexAttribPointer(this.k,3,gl.UNSIGNED_BYTE,true,4,nv*12);
+      gl.drawElements(gl.TRIANGLES,l.gl.n,l.gl.t,0)}
+    if(on){for(const x of[this.a,this.d,this.k])gl.disableVertexAttribArray(x);gl.enable(gl.BLEND)}}}; // attributi spenti: i modelli liberati non devono restare agganciati
+let LMN=[]; // elenco dei nomi, per il menu e la ricerca
+const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ').toLowerCase();
 async function lmInit(){
-  try{LM=await(await fetch('monumenti/indice.json')).json()}catch(e){$('lmsel').disabled=true;return}
-  let g=null;for(const l of LM){if(!g||g.label!==l.g){g=document.createElement('optgroup');g.label=l.g;$('lmsel').append(g)}const o=document.createElement('option');o.value=l.id;o.textContent=l.n;g.append(o)}}
+  let j;try{const r=await fetch('monumenti/elenco.json');if(!r.ok)throw Error(r.status);j=await r.json()}catch(e){$('lmsel').disabled=$('lmq').disabled=true;return}
+  let D=null;try{D=new Intl.DisplayNames(['it'],{type:'region'})}catch(e){}
+  LMN=j.tutti.map(([i,n,x,y,c,cc,a,en])=>{const w=[c,D?D.of(cc):cc].filter(Boolean).join(', ');return{i,n:a||n,p:[x,y],w,k:plain([n,a,w,en,i.replace(/-/g,' ')].join(' '))}});
+  $('lmq').placeholder='Cerca tra '+LMN.length.toLocaleString('it',{useGrouping:'always'})+' monumenti…';
+  let g=null;for(const[i,n,G]of j.scelti){if(!g||g.label!==G){g=document.createElement('optgroup');g.label=G;$('lmsel').append(g)}const o=document.createElement('option');o.value=i;o.textContent=n;g.append(o)}}
+function lmGo(l){if(!l)return;if(!lmOn)$('lmb').click();lmVisit(l)}
+function lmFind(){ // tutte le parole devono comparire in nome, città o paese; prima i più vicini
+  const q=plain($('lmq').value).split(/\s+/).filter(Boolean),u=$('lmres');if(q.join('').length<2){u.hidden=true;return}
+  const f=LMN.filter(l=>q.every(w=>l.k.includes(w))).map(l=>[far(cur,l.p),l]).sort((a,b)=>a[0]-b[0]);
+  u.replaceChildren(...f.slice(0,30).map(([d,l])=>{const li=document.createElement('li'),b=document.createElement('button'),s=document.createElement('small');s.textContent=l.w+' · '+fmtD(d);b.append(l.n,s);b.onclick=()=>{u.hidden=true;$('lmq').value='';lmGo(l)};li.append(b);return li}));
+  if(f.length!==0&&f.length<=30){u.hidden=false;return}
+  const li=document.createElement('li');li.textContent=f.length?'Altri '+(f.length-30)+': aggiungi una parola.':'Nessun monumento trovato.';u.append(li);u.hidden=false}
 async function lmVisit(l){ // breve giro simulato nelle strade attorno al monumento
   if(busy)return;busy=true;say('Vado a '+l.n+'…');const kx=111320*Math.cos(l.p[1]*Math.PI/180),q=(x,y)=>[l.p[0]+x/kx,l.p[1]+y/KY];
   try{await loadRoute(q(-420,-330),{p:q(380,330),a:l.n})}
@@ -520,7 +528,7 @@ function manShadow(){if(!map||!map.getLayer('man-sh'))return;const v=[];MAN.forE
 function fail(t){$('err').textContent=t;$('err').hidden=false}
 let map=null, dist=0, bear=0, last=0, cur=R[0], veh=null, dT=0, onWay=false, offN=0, lastRe=0;
 try{
-  map=new maplibregl.Map({container:'map',style:style(night),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true},fadeDuration:0});
+  map=new maplibregl.Map({container:'map',style:style(night),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank" rel="noopener">Monumenti 3D: crediti</a>'},fadeDuration:0});
   map.on('error',e=>{if(!map.isStyleLoaded())fail('Alcuni dati della mappa non si caricano. Controlla la connessione e ricarica la pagina.');console.warn(e.error)});
   map.on('style.load',()=>{applyRoute();if(!map.getLayer('lm'))map.addLayer(lmLayer);if(!map.getLayer('man'))map.addLayer(manLayer);if(!map.getLayer('skyfill'))map.addLayer(skyFill)});
   map.on('idle',()=>{$('err').hidden=true});
@@ -770,7 +778,8 @@ $('sq').onfocus=()=>{$('sx').hidden=false;$('turn').hidden=true;$('sq').select()
 $('sq').oninput=()=>{clearTimeout(sT);const q=$('sq').value.trim();if(q.length<3){if(sA)sA.abort();return list(recent())}sT=setTimeout(()=>find(q),300)};
 $('sq').onkeydown=e=>{if(e.key==='Escape')closeSearch();if(e.key==='Enter'){e.preventDefault();clearTimeout(sT);const b=$('sres').querySelector('button'),q=$('sq').value.trim();if(q.length>=3){if(b&&$('sq').dataset.q===q)b.click();else find(q,true)}}};
 $('sx').onclick=closeSearch;
-$('lmsel').onchange=e=>{const l=LM.find(l=>l.id===e.target.value);e.target.value='';if(l){if(!lmOn)$('lmb').click();lmVisit(l)}};
+$('lmsel').onchange=e=>{const l=LMN.find(l=>l.i===e.target.value);e.target.value='';lmGo(l)};
+$('lmq').oninput=lmFind;
 $('lmb').onclick=()=>{lmOn=!lmOn;try{localStorage.setItem('applemaps-lm',lmOn?'1':'0')}catch(e){}if(bldW)bldW.postMessage({lm:lmOn});if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
 $('perfb').onclick=()=>{const on=!PF.on&&perfStart();if(!PF.on&&!on)return say('Misura non disponibile in questo browser',3000);PF.on=on;PF.iv=[];PF.cpu={};PF.gpu={};PF.gframes=PF.frames=PF.last=PF.shown=0;$('perf').hidden=!on;$('perf').textContent='Misuro…';$('perfb').setAttribute('aria-pressed',on)};
 $('theme').onclick=e=>{const v=e.target.dataset.v;if(!v||(v==='night')===night)return;night=v==='night';try{localStorage.setItem('applemaps-theme',v)}catch(e){}if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
