@@ -2,12 +2,14 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prova camera MapKit</title>
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
-:root{--bg:#14171c;--panel:#1c2027;--line:#333a45;--ink:#f1f3f6;--mute:#a4adba;--acc:#4da3ff;--warn:#ffc35c;--field:#272d36}
+:root{color-scheme:dark;--bg:#14171c;--panel:#1c2027;--line:#333a45;--ink:#f1f3f6;--mute:#a4adba;--acc:#4da3ff;--warn:#ffc35c;--field:#272d36}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -34,13 +36,17 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 #turn svg{flex:none}#turn b{display:block;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}#turn span{display:block;font-size:14px;color:var(--hm)}
 #speed{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:88px;height:88px;border-radius:50%;border:4px solid var(--ha);display:grid;place-content:center;text-align:center;line-height:1}
 #speed b{font-size:32px;font-variant-numeric:tabular-nums}#speed span{font-size:12px;color:var(--hm);margin-top:3px}
+#perf{right:calc(10px + env(safe-area-inset-right));top:calc(108px + env(safe-area-inset-top));padding:7px 10px;font-size:12px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
+#perf b{font-size:15px}#perf table{width:100%;border-collapse:collapse;margin-top:3px}#perf td,#perf th{padding:0 0 0 12px;text-align:right;font-weight:400}#perf th{color:var(--hm)}#perf td:first-child,#perf th:first-child{padding-left:0;text-align:left}
+#perf .tot td{border-top:1px solid var(--hl);font-weight:600}#perf p{margin:4px 0 0;font-size:11px;color:var(--hm);max-width:215px}
 #sim{left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
 #sim button{pointer-events:auto;background:var(--hb);border-color:var(--hl);color:var(--hi);padding:8px 12px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:6px}
 #sim button.on{background:var(--ha);border-color:var(--ha);color:var(--hat)}#sim button:disabled{opacity:.5}
 #full{margin-left:auto}
 #read{left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));padding:3px 8px;border-radius:8px;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none}
 #msg{left:50%;transform:translateX(-50%);bottom:96px;padding:8px 14px;font-size:15px;white-space:nowrap;pointer-events:none}
-@container (max-height:330px){#turn span{display:none}#turn{padding:4px 10px}#speed{width:68px;height:68px}#speed b{font-size:24px}#top{width:min(400px,100% - 96px)}}
+@container (max-height:330px){#perf{top:84px}#perf table,#perf p{display:none}#turn span{display:none}#turn{padding:4px 10px}#speed{width:68px;height:68px}#speed b{font-size:24px}#top{width:min(400px,100% - 96px)}}
+@container (max-height:430px){#perf p{display:none}#perf{font-size:11px;line-height:1.25;padding:5px 8px}}
 @container (max-width:420px){#sim button{padding:8px 9px;font-size:14px}#full .t,#gpsb .t{display:none}}
 #err{position:absolute;z-index:4;left:12px;right:12px;bottom:34px;background:#5a2424;border-radius:8px;padding:10px;font-size:14px}
 #panel{flex:1;overflow-y:auto;padding:14px 16px calc(24px + env(safe-area-inset-bottom));background:var(--panel)}
@@ -82,6 +88,7 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
       <div id="turn" class="card"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><g id="tic" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></g></svg><div><b id="tdist"></b><span id="tname"></span></div><button id="end" aria-label="Termina il percorso">✕</button></div>
     </div>
     <div id="speed" class="hud card" aria-label="Velocità"><b id="now">0</b><span>km/h</span></div>
+    <div id="perf" class="hud card" hidden></div>
     <div id="msg" class="hud card" role="status" hidden></div>
     <div id="sim" class="hud"><button id="gpsb" aria-label="Torna alla posizione GPS"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="t">GPS</span></button><button id="restart">Simula</button><button id="play">Pausa</button><button id="mult" aria-label="Velocità della simulazione">×1</button>
       <button id="skip" aria-label="Vai alla manovra successiva">Svolta <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z" fill="currentColor"/><path d="M18 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
@@ -91,6 +98,9 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <div id="err" hidden></div>
 </div>
 <main id="panel">
+  <h2 style="margin-top:0">Aspetto della mappa</h2>
+  <div class="seg" id="theme"><button data-v="day">☀ Giorno</button><button data-v="night">☾ Notte</button></div>
+  <h2>Camera</h2>
   <div class="seg" id="mode">
     <button data-v="mk">Limiti MapKit</button><button data-v="free">Camera libera</button>
   </div>
@@ -106,7 +116,7 @@ pre{background:#101317;border:1px solid var(--line);border-radius:9px;padding:12
   <div class="seg"><button id="ter" aria-pressed="true">Rilievo 3D</button></div>
   <p>In MapKit il rilievo si può solo accendere o spegnere. Per cambiarne l'altezza passa a Camera libera.</p>
   <div class="row"><label for="kmh">Velocità simulata <output id="o-kmh"></output></label><input id="kmh" type="range" min="0" max="130" step="5"></div>
-  <div class="seg row"><button id="night" aria-pressed="false">Notte</button></div>
+  <div class="seg row"><button id="perfb" aria-pressed="false">Prestazioni grafiche</button></div>
 
   <h2>Schermo</h2>
   <div class="seg" id="fmt"><button data-v="fill">Pieno</button><button data-v="cp">CarPlay 800×480</button><button data-v="wide">Largo 1920×720</button></div>
@@ -141,6 +151,7 @@ const LIM={d:[60,1500],p:[0,85],f:[15,75],y:[50,85]};
 const clean=o=>{const r={m:o.m==='free'||o.m==='mk'?o.m:DEF.m};for(const k in LIM){const v=Number(o[k]);r[k]=o[k]!=null&&o[k]!==''&&isFinite(v)?Math.min(LIM[k][1],Math.max(LIM[k][0],Math.round(v))):DEF[k]}if(r.m==='mk')r.f=MK_FOV;return r};
 let S=clean(Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
 let freeFov=S.m==='free'?S.f:DEF.f, kmh=50, mult=1, arrived=false, busy=false, playing=false, mode='gps', hasRoute=false, dest=null, gps=null, gpsWait=true, night=false, fmt='fill', rw=2, ron=true, ex=1, ter=true;
+try{night=localStorage.getItem('applemaps-theme')==='night'}catch(e){}
 try{const v=JSON.parse(localStorage.getItem('applemaps-terrain2')||'{}');if(v.x>=.5&&v.x<=4)ex=+v.x;if(v.on===false)ter=false}catch(e){}
 try{const v=JSON.parse(localStorage.getItem('applemaps-route2')||'{}');if(v.w>=1&&v.w<=10)rw=+v.w;if(v.on===false)ron=false}catch(e){}
 let mine=[];
@@ -278,12 +289,12 @@ function roundWorker(){
     const u=(await urlP).replace('{z}',z).replace('{x}',x).replace('{y}',y),r=await fetch(u);
     if(r.status===404||r.status===204)return{ext:4096,feats:[]};
     if(!r.ok)throw Error('tile '+r.status);
-    const t=decode(await r.arrayBuffer());
+    const buf=await r.arrayBuffer(),t0=performance.now(),t=decode(buf);
     if(z<14)return t;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
     const mpu=40075016.686*Math.cos(lat)/2**z/t.ext;
     try{guess(t,mpu,x%64,y%64)}catch(e){}
-    try{return round(t,mpu)}catch(e){return t}
+    let o=t;try{o=round(t,mpu)}catch(e){}o.ms=performance.now()-t0;return o
   }
   // Ombre a terra: ogni palazzo proietta la sua sagoma in base all'altezza, con il sole da ovest-nord-ovest.
   // Si disegnano in un'immagine unica, così dove si sovrappongono non diventano più scure.
@@ -300,14 +311,14 @@ function roundWorker(){
     const im=g.getImageData(0,0,W,W),D=im.data,R=Math.max(1,Math.min(4,Math.round(1.3*q/mpu)));let A=new Float32Array(W*W),B=new Float32Array(W*W);for(let i=0;i<W*W;i++)A[i]=D[i*4+3];
     const box=(a,b,st,ln)=>{for(let j=0;j<W;j++){let v=0;const o=j*ln;for(let i=-R;i<=R;i++)v+=a[o+Math.max(0,i)*st];for(let i=0;i<W;i++){b[o+i*st]=v/(2*R+1);v+=a[o+Math.min(W-1,i+R+1)*st]-a[o+Math.max(0,i-R)*st]}}};
     for(let i=0;i<2;i++){box(A,B,1,W);box(B,A,W,1)}
-    for(let i=0;i<W*W;i++){D[i*4]=34;D[i*4+1]=44;D[i*4+2]=66;D[i*4+3]=A[i]}
+    for(let i=0;i<W*W;i++){D[i*4]=D[i*4+1]=D[i*4+2]=0;D[i*4+3]=A[i]}
     g.putImageData(im,0,0);const o=new OffscreenCanvas(N,N);o.getContext('2d').drawImage(c,-P,-P);return o.transferToImageBitmap()}
-  onmessage=async e=>{const{id,z,x,y,sh}=e.data;try{
+  onmessage=async e=>{const{id,z,x,y,sh}=e.data;let t0=0;try{
     const k=Math.max(0,z-14),n=2**k,pz=z-k,px=Math.floor(x/n),py=Math.floor(y/n),key=pz+'/'+px+'/'+py;
     let t=cache.get(key);if(!t){t=parent(pz,px,py);cache.set(key,t);t.catch(()=>cache.delete(key));if(cache.size>40)cache.delete(cache.keys().next().value)}
-    t=await t;
-    if(sh){const lat=Math.atan(Math.sinh(Math.PI*(1-2*(py+.5)/2**pz))),d=shadow(t,k,x-px*n,y-py*n,40075016.686*Math.cos(lat)/2**pz/t.ext);return postMessage({id,d},[d])}
-    const d=encode(t,k,x-px*n,y-py*n);postMessage({id,d},[d]);
+    t=await t;t0=performance.now();
+    if(sh){const lat=Math.atan(Math.sinh(Math.PI*(1-2*(py+.5)/2**pz))),d=shadow(t,k,x-px*n,y-py*n,40075016.686*Math.cos(lat)/2**pz/t.ext);return postMessage({id,d,ms:performance.now()-t0},[d])}
+    const d=encode(t,k,x-px*n,y-py*n);postMessage({id,d,ms:performance.now()-t0+(t.ms||0)},[d]);t.ms=0;
   }catch(err){postMessage({id,err:String(err)})}};
 }
 // Sfumatura delle pareti: scure a terra, chiare in alto. Si aggiunge allo shader degli edifici di MapLibre 5.24.0,
@@ -315,13 +326,14 @@ function roundWorker(){
 for(const G of [window.WebGL2RenderingContext,window.WebGLRenderingContext]){if(!G)continue;const f=G.prototype.shaderSource;
   G.prototype.shaderSource=function(o,c){if(c.includes('height_terrain3d_offset')&&c.includes('v_color'))c=c.replace(/v_color\s*\*=\s*u_opacity;/,
     'if(normal.z<1.0){float zt=(elevation-height_terrain3d_offset)/max(height-height_terrain3d_offset,1.0);vec3 low=mix(vec3(.42,.46,.56),vec3(.70,.735,.81),smoothstep(.3,.8,colorvalue));v_color.rgb*=mix(low,vec3(1.0),zt);}v_color*=u_opacity;');return f.call(this,o,c)}}
+const BG={};const bgTime=(k,ms)=>{const b=BG[k]=BG[k]||[];b.push(ms||0);if(b.length>40)b.shift()};
 const canShadow=typeof OffscreenCanvas!=='undefined'&&!!OffscreenCanvas.prototype.transferToImageBitmap;
 const bldWait=new Map();let bldId=0,bldW=null,bldErr=0;
 // riserva: dopo 3 errori sulle tessere vicine torna agli edifici originali
 function bldFail(){if(++bldErr<3||!bldW)return;bldW.terminate();bldW=null;bldWait.clear();if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}}
 try{
   bldW=new Worker(URL.createObjectURL(new Blob(['('+roundWorker+')()'],{type:'text/javascript'})));
-  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));if(!w[3])bldFail()}else{if(w[2]>13)bldErr=0;w[0]({data:e.data.d})}};
+  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));if(!w[3])bldFail()}else{bgTime(w[3]?'Ombre':'Palazzi',e.data.ms);if(w[2]>13)bldErr=0;w[0]({data:e.data.d})}};
   bldW.onerror=()=>{bldErr=3;bldFail()};
   maplibregl.addProtocol('tondi',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('tondi://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no,z]);bldW.postMessage({id,z,x,y})}));
   maplibregl.addProtocol('ombre',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('ombre://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no,0,true]);bldW.postMessage({id,z,x,y,sh:true})}));
@@ -347,7 +359,7 @@ function style(n){
       {id:'water',type:'fill',source:src,'source-layer':'water',paint:{'fill-color':c.water}},
       line('s-case',small,c.case,w(1.5,170)),line('b-case',big,c.case,w(4,270)),
       line('s-road',small,c.road,w(.9,150)),line('b-road',big,c.main,w(2.8,245)),
-      ...(bldW&&canShadow?[{id:'ombre',type:'raster',source:'ombre',paint:{'raster-opacity':n?.55:.34,'raster-brightness-max':n?0:1,'raster-fade-duration':150}}]:[]),
+      ...(bldW&&canShadow?[{id:'ombre',type:'raster',source:'ombre',paint:{'raster-opacity':n?.55:.32,'raster-brightness-min':n?0:.16,'raster-fade-duration':150}}]:[]),
       {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron&&hasRoute?'visible':'none'},paint:{'line-color':'#fff','line-width':rwExpr(rwCase())}},
       {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron&&hasRoute?'visible':'none'},paint:{'line-color':c.route,'line-width':rwExpr(rw)}},
       {id:'man-sh',type:'line',source:'man',filter:['in',['get','i'],['literal',[]]],layout:{'line-cap':'butt','line-join':'round'},paint:{'line-color':'#000','line-opacity':n?.45:.28,'line-width':rwExpr(5),'line-blur':rwExpr(2)}},
@@ -416,15 +428,24 @@ const manLayer={id:'man',type:'custom',renderingMode:'3d',
     gl.depthMask(false);gl.depthFunc(gl.GREATER);gl.uniform1f(this.u.al,.4);gl.drawArrays(gl.TRIANGLES,0,this.n); // dietro un palazzo: in trasparenza
     gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.uniform1f(this.u.al,1);gl.drawArrays(gl.TRIANGLES,0,this.n);
   }};
+const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const HOR={day:'#e3eef8',night:'#2a3444'};
+const skyFill={id:'skyfill',type:'custom',renderingMode:'2d',
+  onAdd(m,gl){const sh=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);return o},P=this.p=gl.createProgram();
+    gl.attachShader(P,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform vec3 c;void main(){gl_FragColor=vec4(c,1.);}'));gl.linkProgram(P);
+    this.a=gl.getAttribLocation(P,'a');this.c=gl.getUniformLocation(P,'c');this.b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)},
+  onRemove(m,gl){gl.deleteProgram(this.p);gl.deleteBuffer(this.b)},
+  render(gl){gl.useProgram(this.p);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.enableVertexAttribArray(this.a);gl.vertexAttribPointer(this.a,2,gl.FLOAT,false,0,0);gl.uniform3fv(this.c,hexRgb(night?HOR.night:HOR.day));
+    gl.disable(gl.DEPTH_TEST);gl.disable(gl.STENCIL_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE_MINUS_DST_ALPHA,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,3)}};
 let manKey='';
 function manShadow(){if(!map||!map.getLayer('man-sh'))return;const v=[];MAN.forEach((m,i)=>{if(ron&&manVis(m))v.push(i)});const k=v.join();if(k!==manKey){manKey=k;map.setFilter('man-sh',['in',['get','i'],['literal',v]])}}
 
 function fail(t){$('err').textContent=t;$('err').hidden=false}
 let map=null, dist=0, bear=0, last=0, cur=R[0], veh=null, dT=0, onWay=false, offN=0, lastRe=0;
 try{
-  map=new maplibregl.Map({container:'map',style:style(false),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true},fadeDuration:0});
+  map=new maplibregl.Map({container:'map',style:style(night),center:R[0],zoom:16,maxPitch:85,maxZoom:24,interactive:false,attributionControl:{compact:true},fadeDuration:0});
   map.on('error',e=>{if(!map.isStyleLoaded())fail('Alcuni dati della mappa non si caricano. Controlla la connessione e ricarica la pagina.');console.warn(e.error)});
-  map.on('style.load',()=>{applyRoute();if(!map.getLayer('man'))map.addLayer(manLayer)});
+  map.on('style.load',()=>{applyRoute();if(!map.getLayer('man'))map.addLayer(manLayer);if(!map.getLayer('skyfill'))map.addLayer(skyFill)});
   map.on('idle',()=>{$('err').hidden=true});
 }catch(e){fail('La mappa 3D non si avvia su questo browser (serve WebGL).')}
 
@@ -441,6 +462,37 @@ function camNow(){
   const fit=far*1.15/(2*Math.tan(S.f*Math.PI/360)*S.y/100), d=Math.min(S.d*3,Math.max(S.d*MC.out,fit)); // tutta la freccia deve stare nello schermo
   return{d:S.d*Math.pow(d/S.d,mb),p:S.p+(Math.min(S.p,MC.tilt)-S.p)*mb}}
 function zoomFor(lat,h,D){const px=.5*h/Math.tan(S.f*Math.PI/360);return Math.log2(40075016.686*Math.cos(lat*Math.PI/180)*px/(512*D))}
+// ---------- prestazioni grafiche ----------
+// CPU: tempo di preparazione di ogni parte. GPU: tempo di disegno, dove il browser permette di misurarlo.
+const PCAT={bg:'Terreno',cover:'Terreno',park:'Terreno',water:'Terreno',shade:'Terreno','s-case':'Strade','b-case':'Strade','s-road':'Strade','b-road':'Strade',ombre:'Ombre','r-case':'Percorso',r:'Percorso','man-sh':'Percorso',bld:'Palazzi',names:'Nomi delle vie',man:'Frecce 3D',skyfill:'Cielo'};
+const PROWS=['Terreno','Strade','Ombre','Percorso','Palazzi','Nomi delle vie','Frecce 3D','Cielo','Altro'];
+const PF={on:false,frames:0,cpu:{},gpu:{},gframes:0,stack:[],t:0,iv:[],last:0,shown:0,ext:null,q:null,pend:[],gnow:false,n:0};
+function pSwitch(){ // chiude il tratto in corso: ogni istante è attribuito a una sola voce
+  const t=performance.now(),c=PF.stack[PF.stack.length-1];if(c)PF.cpu[c]=(PF.cpu[c]||0)+t-PF.t;PF.t=t;
+  if(PF.q){PF.gl.endQuery(PF.ext.TIME_ELAPSED_EXT);PF.q=null}}
+function pOpen(c){if(PF.gnow){const q=PF.gl.createQuery();PF.gl.beginQuery(PF.ext.TIME_ELAPSED_EXT,q);PF.q=q;PF.pend.push([q,c,PF.gid])}}
+function pIn(c){pSwitch();PF.stack.push(c);pOpen(c)}
+function pOut(){pSwitch();PF.stack.pop();const c=PF.stack[PF.stack.length-1];if(c)pOpen(c)}
+function pWrap(o,k,cat){if(!o||o['_p'+k])return;const f=o[k];o['_p'+k]=true;o[k]=function(...a){if(!PF.on||!PF.stack.length)return f.apply(this,a);pIn(cat(a));try{return f.apply(this,a)}finally{pOut()}}}
+function pGpu(){const gl=PF.gl,E=PF.ext;if(!E)return;const bad=gl.getParameter(E.GPU_DISJOINT_EXT);
+  while(PF.pend.length){const[q,c,id]=PF.pend[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;PF.pend.shift();
+    if(!bad){PF.gpu[c]=(PF.gpu[c]||0)+gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;if(id!==PF.gseen){PF.gseen=id;PF.gframes++}}gl.deleteQuery(q)}}
+function perfStart(){
+  const P=map&&map.painter;if(!P||!P.renderLayer)return false;
+  if(!P._perf){P._perf=true;PF.gl=P.context.gl;PF.ext=PF.gl.createQuery&&PF.gl.getExtension('EXT_disjoint_timer_query_webgl2');PF.gid=0;
+    const f=P.render;P.render=function(...a){if(!PF.on)return f.apply(this,a);
+      pWrap(P,'renderLayer',a=>PCAT[a[2]&&a[2].id]||'Altro');pWrap(P.renderToTexture,'renderLayer',()=>'Terreno');
+      pGpu();PF.n++;PF.gnow=!!PF.ext&&PF.n%12===0&&PF.pend.length<400;if(PF.gnow)PF.gid++; // la GPU si misura un fotogramma su 12, per non rallentare
+      PF.stack=[];PF.t=performance.now();pIn('Altro');try{return f.apply(this,a)}finally{pOut();PF.gnow=false;PF.frames++}}}
+  return true}
+function perfTick(now){if(!PF.on)return;
+  if(PF.last)PF.iv.push(now-PF.last);PF.last=now;if(!PF.shown)PF.shown=now;if(now-PF.shown<1000)return;PF.shown=now;
+  const iv=PF.iv,sum=iv.reduce((a,b)=>a+b,0),n=Math.max(1,PF.frames),g=PF.ext&&PF.gframes,f=x=>x.toLocaleString('it',{minimumFractionDigits:1,maximumFractionDigits:1});
+  let C=0,G=0;const rows=PROWS.map(k=>{const c=(PF.cpu[k]||0)/n,u=g?(PF.gpu[k]||0)/PF.gframes:0;C+=c;G+=u;return`<tr><td>${k}</td><td>${f(c)}</td>${PF.ext?`<td>${g?f(u):'…'}</td>`:''}</tr>`}).join('');
+  const bg=Object.entries(BG).filter(x=>x[1].length).map(([k,v])=>`${k.toLowerCase()} ${Math.round(v.reduce((a,b)=>a+b,0)/v.length)} ms`).join(', ');
+  $('perf').innerHTML=`<b>${iv.length?Math.round(1000*iv.length/sum):0} FPS</b> · picco ${Math.round(Math.max(0,...iv))} ms<table><tr><th>ms per fotogramma</th><th>CPU</th>${PF.ext?'<th>GPU</th>':''}</tr>${rows}<tr class="tot"><td>Totale</td><td>${f(C)}</td>${PF.ext?`<td>${g?f(G):'…'}</td>`:''}</tr></table>${PF.ext?'':'<p>Tempi GPU non disponibili in questo browser</p>'}${bg?`<p>In sottofondo, per riquadro: ${bg}</p>`:''}`;
+  PF.iv=[];PF.frames=0;PF.cpu={};PF.gpu={};PF.gframes=0}
+
 // ---------- comandi sulla mappa ----------
 let hudT=0;
 const ANG={'slight right':40,right:90,'sharp right':135,'slight left':-40,left:-90,'sharp left':-135,uturn:180};
@@ -554,6 +606,7 @@ function gpsMove(dt){
   return[veh,gps.hd==null?bear:gps.hd]}
 
 function frame(now){
+  perfTick(now);
   const dt=Math.min(.1,(now-last)/1000||0);last=now;
   if(mode==='sim'&&playing){dist+=kmh/3.6*mult*dt;if(dist>=TOT){dist=TOT;arrived=true;playing=false;ui()}}
   const[c,hd]=mode==='sim'?[at(dist),heading(dist)]:gpsMove(dt),diff=((hd-bear+540)%360+360)%360-180;cur=c;bear+=diff*(1-Math.exp(-dt*3*Math.max(1,mult*.7)));
@@ -593,7 +646,7 @@ function ui(){
   $('read').textContent=sum(S);
   for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.v===S.m);
   for(const b of $('fmt').children)b.setAttribute('aria-pressed',b.dataset.v===fmt);
-  $('play').textContent=playing?'Pausa':'Avvia';$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1);$('screen').classList.toggle('night',night);$('night').setAttribute('aria-pressed',night);
+  $('play').textContent=playing?'Pausa':'Avvia';$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1);$('screen').classList.toggle('night',night);for(const b of $('theme').children)b.setAttribute('aria-pressed',(b.dataset.v==='night')===night);
   const st=$('status');st.className='';
   if(S.m==='free')st.textContent='Inquadratura senza vincoli: con un FOV diverso da 30° serve un motore diverso da MapKit.';
   else if(S.d>=1000&&S.p>=60){st.className='warn';st.textContent='A rischio: su CarPlay è stato segnalato che a 1000 m MapKit rifiuta un tilt di 60°.'}
@@ -639,7 +692,8 @@ $('sq').onfocus=()=>{$('sx').hidden=false;$('turn').hidden=true;$('sq').select()
 $('sq').oninput=()=>{clearTimeout(sT);const q=$('sq').value.trim();if(q.length<3){if(sA)sA.abort();return list(recent())}sT=setTimeout(()=>find(q),300)};
 $('sq').onkeydown=e=>{if(e.key==='Escape')closeSearch();if(e.key==='Enter'){e.preventDefault();clearTimeout(sT);const b=$('sres').querySelector('button'),q=$('sq').value.trim();if(q.length>=3){if(b&&$('sq').dataset.q===q)b.click();else find(q,true)}}};
 $('sx').onclick=closeSearch;
-$('night').onclick=()=>{night=!night;if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
+$('perfb').onclick=()=>{const on=!PF.on&&perfStart();if(!PF.on&&!on)return say('Misura non disponibile in questo browser',3000);PF.on=on;PF.iv=[];PF.cpu={};PF.gpu={};PF.gframes=PF.frames=PF.last=PF.shown=0;$('perf').hidden=!on;$('perf').textContent='Misuro…';$('perfb').setAttribute('aria-pressed',on)};
+$('theme').onclick=e=>{const v=e.target.dataset.v;if(!v||(v==='night')===night)return;night=v==='night';try{localStorage.setItem('applemaps-theme',v)}catch(e){}if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}ui()};
 $('full').onclick=()=>{const f=document.body.classList.toggle('full');$('full').firstChild.textContent=f?'Mostra controlli':'Schermo intero';$('full').setAttribute('aria-pressed',f);fit()};
 $('save').onclick=()=>{const n=$('name').value.trim()||'Prova '+(mine.length+1);mine.push({...S,n});$('name').value='';if(!store())fail('Prova aggiunta, ma questo browser non permette di conservarla.');ui()};
 $('link').onclick=e=>copy(e.target,location.origin+location.pathname+'#'+new URLSearchParams(S));
