@@ -285,34 +285,60 @@ function roundWorker(){
     try{guess(t,mpu,x%64,y%64)}catch(e){}
     try{return round(t,mpu)}catch(e){return t}
   }
-  onmessage=async e=>{const{id,z,x,y}=e.data;try{
+  // Ombre a terra: ogni palazzo proietta la sua sagoma in base all'altezza, con il sole da ovest-nord-ovest.
+  // Si disegnano in un'immagine unica, così dove si sovrappongono non diventano più scure.
+  const SX=.65,SY=.375; // metri di ombra verso est e verso sud per ogni metro di altezza
+  function shadow(t,k,cx,cy,mpu){
+    const N=512,P=8,W=N+2*P,n=2**k,c=new OffscreenCanvas(W,W),g=c.getContext('2d',{willReadFrequently:true}),q=N*n/t.ext,ox=P-cx*N,oy=P-cy*N;g.fillStyle='#000';
+    for(const f of t.feats){const h=Math.min(f.h,60),ax=SX*f.b/mpu*q,ay=SY*f.b/mpu*q,bx=SX*h/mpu*q,by=SY*h/mpu*q;
+      const pts=f.rings.map(r=>r.map(p=>[p[0]*q+ox,p[1]*q+oy]));let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+      for(const p of pts[0]){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
+      if(x1+bx<0||x0+ax>W||y1+by<0||y0+ay>W)continue;
+      for(const[dx,dy]of[[ax,ay],[bx,by]]){g.beginPath();for(const r of pts){r.forEach((p,i)=>i?g.lineTo(p[0]+dx,p[1]+dy):g.moveTo(p[0]+dx,p[1]+dy));g.closePath()}g.fill('evenodd')}
+      for(const r of pts)for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];g.beginPath();g.moveTo(a[0]+ax,a[1]+ay);g.lineTo(b[0]+ax,b[1]+ay);g.lineTo(b[0]+bx,b[1]+by);g.lineTo(a[0]+bx,a[1]+by);g.closePath();g.fill()}}
+    // sfocatura: due passate di media mobile sulla sola trasparenza
+    const im=g.getImageData(0,0,W,W),D=im.data,R=Math.max(1,Math.min(4,Math.round(1.3*q/mpu)));let A=new Float32Array(W*W),B=new Float32Array(W*W);for(let i=0;i<W*W;i++)A[i]=D[i*4+3];
+    const box=(a,b,st,ln)=>{for(let j=0;j<W;j++){let v=0;const o=j*ln;for(let i=-R;i<=R;i++)v+=a[o+Math.max(0,i)*st];for(let i=0;i<W;i++){b[o+i*st]=v/(2*R+1);v+=a[o+Math.min(W-1,i+R+1)*st]-a[o+Math.max(0,i-R)*st]}}};
+    for(let i=0;i<2;i++){box(A,B,1,W);box(B,A,W,1)}
+    for(let i=0;i<W*W;i++){D[i*4]=34;D[i*4+1]=44;D[i*4+2]=66;D[i*4+3]=A[i]}
+    g.putImageData(im,0,0);const o=new OffscreenCanvas(N,N);o.getContext('2d').drawImage(c,-P,-P);return o.transferToImageBitmap()}
+  onmessage=async e=>{const{id,z,x,y,sh}=e.data;try{
     const k=Math.max(0,z-14),n=2**k,pz=z-k,px=Math.floor(x/n),py=Math.floor(y/n),key=pz+'/'+px+'/'+py;
     let t=cache.get(key);if(!t){t=parent(pz,px,py);cache.set(key,t);t.catch(()=>cache.delete(key));if(cache.size>40)cache.delete(cache.keys().next().value)}
-    const d=encode(await t,k,x-px*n,y-py*n);postMessage({id,d},[d]);
+    t=await t;
+    if(sh){const lat=Math.atan(Math.sinh(Math.PI*(1-2*(py+.5)/2**pz))),d=shadow(t,k,x-px*n,y-py*n,40075016.686*Math.cos(lat)/2**pz/t.ext);return postMessage({id,d},[d])}
+    const d=encode(t,k,x-px*n,y-py*n);postMessage({id,d},[d]);
   }catch(err){postMessage({id,err:String(err)})}};
 }
+// Sfumatura delle pareti: scure a terra, chiare in alto. Si aggiunge allo shader degli edifici di MapLibre 5.24.0,
+// che con il rilievo acceso annulla la propria; se il testo cambiasse, gli edifici restano senza sfumatura.
+for(const G of [window.WebGL2RenderingContext,window.WebGLRenderingContext]){if(!G)continue;const f=G.prototype.shaderSource;
+  G.prototype.shaderSource=function(o,c){if(c.includes('height_terrain3d_offset')&&c.includes('v_color'))c=c.replace(/v_color\s*\*=\s*u_opacity;/,
+    'if(normal.z<1.0){float zt=(elevation-height_terrain3d_offset)/max(height-height_terrain3d_offset,1.0);vec3 low=mix(vec3(.42,.46,.56),vec3(.70,.735,.81),smoothstep(.3,.8,colorvalue));v_color.rgb*=mix(low,vec3(1.0),zt);}v_color*=u_opacity;');return f.call(this,o,c)}}
+const canShadow=typeof OffscreenCanvas!=='undefined'&&!!OffscreenCanvas.prototype.transferToImageBitmap;
 const bldWait=new Map();let bldId=0,bldW=null,bldErr=0;
 // riserva: dopo 3 errori sulle tessere vicine torna agli edifici originali
 function bldFail(){if(++bldErr<3||!bldW)return;bldW.terminate();bldW=null;bldWait.clear();if(map){map.setTerrain(null);map.setStyle(style(night),{diff:false})}}
 try{
   bldW=new Worker(URL.createObjectURL(new Blob(['('+roundWorker+')()'],{type:'text/javascript'})));
-  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));bldFail()}else{if(w[2]>13)bldErr=0;w[0]({data:e.data.d})}};
+  bldW.onmessage=e=>{const w=bldWait.get(e.data.id);if(!w)return;bldWait.delete(e.data.id);if(e.data.err){w[1](Error(e.data.err));if(!w[3])bldFail()}else{if(w[2]>13)bldErr=0;w[0]({data:e.data.d})}};
   bldW.onerror=()=>{bldErr=3;bldFail()};
   maplibregl.addProtocol('tondi',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('tondi://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no,z]);bldW.postMessage({id,z,x,y})}));
+  maplibregl.addProtocol('ombre',p=>new Promise((ok,no)=>{const[z,x,y]=p.url.replace('ombre://','').split('/').map(Number),id=++bldId;bldWait.set(id,[ok,no,0,true]);bldW.postMessage({id,z,x,y,sh:true})}));
 }catch(e){bldW=null}
 
 function style(n){
-  const c=n?{land:'#20242b',green:'#24352c',water:'#1c3850',road:'#4a525f',main:'#66707f',case:'#15181d',bld:'#39414d',txt:'#d3dae4',halo:'#15181d',sky:'#0d1522',hor:'#2a3444',route:'#3c97ff'}
-           :{land:'#f3f1ec',green:'#cfe6c4',water:'#a3d2ee',road:'#ffffff',main:'#ffe3a0',case:'#cdcfd4',bld:'#dcdce0',txt:'#414852',halo:'#ffffff',sky:'#86bdf0',hor:'#e3eef8',route:'#1683ff'};
+  const c=n?{land:'#20242b',green:'#24352c',water:'#1c3850',road:'#4a525f',main:'#66707f',case:'#15181d',bld:'#566274',txt:'#d3dae4',halo:'#15181d',sky:'#0d1522',hor:'#2a3444',route:'#3c97ff'}
+           :{land:'#f3f1ec',green:'#cfe6c4',water:'#a3d2ee',road:'#ffffff',main:'#ffe3a0',case:'#cdcfd4',bld:'#f7f9fc',txt:'#414852',halo:'#ffffff',sky:'#86bdf0',hor:'#e3eef8',route:'#1683ff'};
   const w=(a,b)=>['interpolate',['exponential',2],['zoom'],13,a,15,a*1.6,20,b], src='openmaptiles';
   const big=['match',['get','class'],['motorway','trunk','primary','secondary','tertiary'],true,false];
   const small=['match',['get','class'],['minor','service','street','residential'],true,false];
   const line=(id,f,col,wd)=>({id,type:'line',source:src,'source-layer':'transportation',filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':wd}});
   return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources:{man:{type:'geojson',data:manSrc},...(bldW?{tondi:{type:'vector',tiles:['tondi://{z}/{x}/{y}'],minzoom:13,maxzoom:16}}:{}),dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
+    sources:{man:{type:'geojson',data:manSrc},...(bldW?{tondi:{type:'vector',tiles:['tondi://{z}/{x}/{y}'],minzoom:13,maxzoom:16}}:{}),...(bldW&&canShadow?{ombre:{type:'raster',tiles:['ombre://{z}/{x}/{y}'],tileSize:512,minzoom:14,maxzoom:17}}:{}),dem:DEM(),shade:DEM(),[src]:{type:'vector',url:'https://tiles.openfreemap.org/planet'},route:{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:R}}}},
     ...(ter?{terrain:{source:'dem',exaggeration:exNow()}}:{}),
     sky:{'sky-color':c.sky,'horizon-color':c.hor,'fog-color':c.hor,'sky-horizon-blend':.6,'horizon-fog-blend':.5,'fog-ground-blend':.75},
-    light:{anchor:'map',intensity:.28},
+    light:{anchor:'map',position:[1.15,300,40],intensity:n?.3:.2},
     layers:[
       {id:'bg',type:'background',paint:{'background-color':c.land}},
       {id:'cover',type:'fill',source:src,'source-layer':'landcover',filter:['match',['get','class'],['wood','grass'],true,false],paint:{'fill-color':c.green,'fill-opacity':.7}},
@@ -321,10 +347,11 @@ function style(n){
       {id:'water',type:'fill',source:src,'source-layer':'water',paint:{'fill-color':c.water}},
       line('s-case',small,c.case,w(1.5,170)),line('b-case',big,c.case,w(4,270)),
       line('s-road',small,c.road,w(.9,150)),line('b-road',big,c.main,w(2.8,245)),
+      ...(bldW&&canShadow?[{id:'ombre',type:'raster',source:'ombre',paint:{'raster-opacity':n?.55:.34,'raster-brightness-max':n?0:1,'raster-fade-duration':150}}]:[]),
       {id:'r-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron&&hasRoute?'visible':'none'},paint:{'line-color':'#fff','line-width':rwExpr(rwCase())}},
       {id:'r',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round',visibility:ron&&hasRoute?'visible':'none'},paint:{'line-color':c.route,'line-width':rwExpr(rw)}},
       {id:'man-sh',type:'line',source:'man',filter:['in',['get','i'],['literal',[]]],layout:{'line-cap':'butt','line-join':'round'},paint:{'line-color':'#000','line-opacity':n?.45:.28,'line-width':rwExpr(5),'line-blur':rwExpr(2)}},
-      {id:'bld',type:'fill-extrusion',source:bldW?'tondi':src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
+      {id:'bld',type:'fill-extrusion',source:bldW?'tondi':src,'source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-vertical-gradient':false,'fill-extrusion-color':c.bld,'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}},
       {id:'names',type:'symbol',source:src,'source-layer':'transportation_name',minzoom:13,layout:{'symbol-placement':'line','symbol-spacing':700,'text-pitch-alignment':'viewport','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':14},paint:{'text-color':c.txt,'text-halo-color':c.halo,'text-halo-width':1.6}}
     ]};
 }
